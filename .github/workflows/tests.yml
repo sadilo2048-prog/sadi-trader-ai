@@ -1,4 +1,4 @@
-name: Backend tests
+name: Backend and mobile checks
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  backend-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,3 +20,18 @@ jobs:
       - run: pip install -r backend/requirements.txt pytest pytest-asyncio
       - run: pytest -q
         working-directory: backend
+
+  mobile-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm install
+      - run: npx tsc --noEmit
