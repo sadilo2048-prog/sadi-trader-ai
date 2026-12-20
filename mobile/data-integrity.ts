@@ -61,7 +61,12 @@ export function normalizeTickerSymbol(input: unknown): string {
     .toLowerCase();
 }
 
-export function classifyMarketWatchInstrument(description: unknown): string {
+export function classifyMarketWatchInstrument(description: unknown, isin?: unknown): string {
+  const normalizedIsin = String(isin ?? "").trim().toUpperCase();
+  if (/^IRO[15]/.test(normalizedIsin)) return "سهام عادی";
+  if (/^IRT1/.test(normalizedIsin)) return "صندوق / ETF";
+  if (/^(IRO9|IRS4|IROF)/.test(normalizedIsin)) return "اختیار معامله";
+  if (/^IRB3TR/.test(normalizedIsin)) return "اوراق بدهی";
   const value = String(description ?? "").toLowerCase();
   if (/اختیار|اختيار|option|\bcall\b|\bput\b/.test(value)) return "اختیار معامله";
   if (/صندوق|etf|درآمد ثابت|مختلط|طلا/.test(value)) return "صندوق / ETF";
