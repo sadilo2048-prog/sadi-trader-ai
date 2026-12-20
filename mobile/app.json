@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "SADI TRADER AI",
+    "slug": "sadi-trader-ai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.sadi.traderai",
+      "versionCode": 1,
+      "permissions": []
+    }
+  }
+}
