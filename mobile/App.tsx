@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { matchMarketSymbols, normalizeMarketWatchRows } from "./marketwatch";
+import { assessSnapshotRecency, classifyMarketWatchInstrument, compareTseMarketWatch } from "./data-integrity";
 import {
   ActivityIndicator,
   SafeAreaView,
@@ -45,6 +46,9 @@ type Probe = {
   live_index_time?: string | null;
   live_index_value?: number | null;
   live_index_error?: string | null;
+  snapshot_recency_status?: string | null;
+  snapshot_age_seconds?: number | null;
+  comparison_rows?: unknown[];
 };
 
 const SOURCES = [
@@ -123,14 +127,6 @@ function analyzeTseRows(rows: unknown[]) {
   ];
   const symbolKeys = normalized.filter((item) => item !== null && item.name.length > 0).map((item) => item!.name);
   return { validCount: valid.length, notes, samples, timestamp: null as string | null, symbolKeys };
-}
-
-function classifyMarketWatchInstrument(description: string): string {
-  const value = description.toLowerCase();
-  if (/اختیار|اختيار|option|\bcall\b|\bput\b/.test(value)) return "اختیار معامله";
-  if (/صندوق|etf|درآمد ثابت|مختلط|سهامی|طلا/.test(value)) return "صندوق / ETF";
-  if (/اوراق|اخزا|اراد|مرابحه|صکوک|اسناد خزانه/.test(value)) return "اوراق بدهی";
-  return "سایر / نامشخص";
 }
 
 function inspectMarketWatchFields(rows: unknown[]): string[] {
@@ -549,6 +545,7 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
       index_code: item.endpoint.includes("SelectedIndexes") && firstRecord?.insCode != null
         ? String(firstRecord.insCode)
         : null,
+      comparison_rows: item.endpoint.includes("MarketWatchCash") || item.endpoint.includes("GetMarketWatch") ? rows : undefined,
       sample_records: sampleRows.map((row) => {
         try {
           const serialized = JSON.stringify(row, null, 2);
@@ -591,7 +588,15 @@ export default function App() {
     if (tseProbe && marketWatchProbe) {
       const match = matchMarketSymbols(tseProbe.symbol_keys ?? [], marketWatchProbe.symbol_keys ?? []);
       marketWatchProbe.symbol_match_diagnostics = match.notes;
-      marketWatchProbe.quality_notes = [...(marketWatchProbe.quality_notes ?? []), ...match.notes];
+      const parity = compareTseMarketWatch(tseProbe.comparison_rows ?? [], marketWatchProbe.comparison_rows ?? []);
+      marketWatchProbe.quality_notes = [
+        ...(marketWatchProbe.quality_notes ?? []),
+        ...match.notes,
+        "مقایسه بین‌منبعی فیلدها:",
+        ...parity,
+      ];
+      delete tseProbe.comparison_rows;
+      delete marketWatchProbe.comparison_rows;
     }
     const indexProbe = checked.find((item) => item.endpoint.includes("SelectedIndexes"));
     if (indexProbe?.index_code) {
@@ -618,6 +623,20 @@ export default function App() {
       indexProbe.live_index_time = liveCheck.sourceTime;
       indexProbe.live_index_value = liveCheck.indexValue;
       indexProbe.live_index_error = liveCheck.error;
+      const snapshotRecency = assessSnapshotRecency(liveCheck.sourceDate, liveCheck.sourceTime, Date.now());
+      indexProbe.snapshot_recency_status = snapshotRecency.status;
+      indexProbe.snapshot_age_seconds = snapshotRecency.ageSeconds;
+      const recencyText = snapshotRecency.status === "recent"
+        ? "snapshot شاخص در زمان دریافت حداکثر ۱۵ دقیقه عمر داشت"
+        : snapshotRecency.status === "older"
+          ? "snapshot شاخص هنگام دریافت بیش از ۱۵ دقیقه عمر داشت"
+          : snapshotRecency.status === "future"
+            ? "زمان snapshot شاخص نسبت به ساعت دستگاه در آینده قرار دارد؛ ساعت دستگاه یا منبع باید بررسی شود"
+            : "تازگی snapshot شاخص قابل محاسبه نیست؛ تاریخ/ساعت معتبر در دسترس نبود";
+      indexProbe.quality_notes = [
+        ...(indexProbe.quality_notes ?? []),
+        `${recencyText}. این فقط سن snapshot شاخص را می‌سنجد و به معنی زنده‌بودن کل بازار یا نمادها نیست.`,
+      ];
       indexProbe.date_check_status = dateCheck.status;
       indexProbe.date_check_http_status = dateCheck.httpStatus;
       indexProbe.date_check_records = dateCheck.recordCount;
@@ -656,7 +675,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.4",
+      "App version: 0.1.5",
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
@@ -679,6 +698,8 @@ export default function App() {
         lines.push(`Live index records: ${item.live_index_records ?? "N/A"}`);
         lines.push(`Live index source date/time: ${item.live_index_date ?? "Not verified"} ${item.live_index_time ?? ""}`);
         lines.push(`Live index value: ${item.live_index_value ?? "N/A"}`);
+        lines.push(`Index snapshot recency: ${item.snapshot_recency_status ?? "unknown"}`);
+        lines.push(`Index snapshot age: ${item.snapshot_age_seconds ?? "unknown"} seconds`);
         if (item.live_index_error) lines.push(`Live index error: ${item.live_index_error}`);
         if (item.date_check_error) lines.push(`Index history error: ${item.date_check_error}`);
       }
