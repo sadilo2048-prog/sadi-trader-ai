@@ -32,6 +32,7 @@ const rows = normalizeMarketWatchRows([
 ]);
 
 assert(rows[0].last === 84200 && rows[0].lastSource === "pdv", "compact last price must take precedence");
+assert(rows[0].isin === null, "ISIN should remain null when the source does not provide it");
 assert(rows[0].close === 86373 && rows[0].closeSource === "pcl", "compact close must take precedence");
 assert(rows[0].tradeCount === 155 && rows[0].volume === 635 && rows[0].turnover === 54846924000, "activity fields must map");
 assert(rows[0].hasPositiveActivity && rows[0].activityStatus === "positive", "positive activity must be distinct");
