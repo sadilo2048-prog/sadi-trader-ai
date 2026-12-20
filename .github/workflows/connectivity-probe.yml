@@ -2,6 +2,9 @@ name: Market connectivity probe
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - prototype/connectivity
 
 permissions:
   contents: read
