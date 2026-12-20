@@ -600,7 +600,7 @@ async function probeInstrumentIdentity(
       return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | پاسخ هویت JSON معتبر نبود.`;
     }
     const result = verifyInstrumentIdentity(candidate, payload);
-    return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | وضعیت=${result.status} | نماد پاسخ=${result.actualSymbol ?? "ناموجود"} | ISIN پاسخ=${result.actualIsin ?? "ناموجود"} | ISIN درگاه TSE=${candidate.tseIsin}`;
+    return `${candidate.symbol} | InsCode درخواستی=${candidate.marketInsCode} | InsCode پاسخ=${result.actualInsCode ?? "ناموجود"} | نماد پاسخ فارسی=${result.actualSymbol ?? "ناموجود"} | instrumentID پاسخ=${result.actualInstrumentId ?? "ناموجود"} | cIsin شرکت=${result.actualCompanyIsin ?? "ناموجود"} | insID دیده‌بان=${candidate.marketInstrumentId ?? "ناموجود"} | instrumentId درگاه TSE=${candidate.tseIsin} | وضعیت=${result.status}`;
   } catch (error) {
     const message = error instanceof Error && error.name === "AbortError"
       ? "مهلت پاسخ هویت تمام شد"
