@@ -159,7 +159,7 @@ function inspectMarketWatchFields(rows: unknown[]): string[] {
       else if (value === 0) zero += 1;
       if (samples.length < 3) samples.push(String(raw));
     });
-    return \`${key}: مثبت=${positive} | صفر=${zero} | خالی=${missing} | غیرعددی=${nonNumeric} | نمونه=${samples.join("، ") || "ندارد"}\`;
+    return `${key}: مثبت=${positive} | صفر=${zero} | خالی=${missing} | غیرعددی=${nonNumeric} | نمونه=${samples.join("، ") || "ندارد"}`;
   });
   return [
     ...inspectTemporalFields(rows),
@@ -202,7 +202,7 @@ function analyzeMarketWatchRows(rows: unknown[]) {
     categories.set(item.category, group);
   });
   const categoryNotes = [...categories.entries()].map(([category, items]) =>
-    \`${category}: ${items.length} ردیف؛ نمونه: ${items.slice(0, 2).map((item) => item.symbol).join("، ") || "ندارد"}\`,
+    `${category}: ${items.length} ردیف؛ نمونه: ${items.slice(0, 2).map((item) => item.symbol).join("، ") || "ندارد"}`,
   );
   const dEvenValues = [...new Set(rows
     .filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row))
@@ -210,20 +210,20 @@ function analyzeMarketWatchRows(rows: unknown[]) {
     .filter((value) => /^\d{8}$/.test(value)))];
 
   const notes = [
-    \`از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.\`,
-    \`طبقه‌بندی مقدماتی بر اساس متن شرح ابزار (lvc): ${categoryNotes.join("؛ ") || "دسته‌ای شناسایی نشد"}. این طبقه‌بندی قطعی نیست و گروه «سایر/نامشخص» نباید سهام عادی فرض شود.\`,
-    \`${currentQuotes.length} ردیف نماد، قیمت آخرین معامله یا پایانیِ مثبت دارند؛ pDrCotVal و pClosing جداگانه در گزارش فیلدها شمرده می‌شوند و صفر قیمت معتبر نیست.\`,
-    \`${anyPriceRows.length} ردیف یکی از قیمت‌های مرجع مثبت (آخرین، پایانی، اولین، دیروز، کمینه یا بیشینه) دارند؛ قیمت مرجع به‌جای آخرین معامله نمایش داده نمی‌شود.\`,
+    `از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.`,
+    `طبقه‌بندی مقدماتی بر اساس متن شرح ابزار (lvc): ${categoryNotes.join("؛ ") || "دسته‌ای شناسایی نشد"}. این طبقه‌بندی قطعی نیست و گروه «سایر/نامشخص» نباید سهام عادی فرض شود.`,
+    `${currentQuotes.length} ردیف نماد، قیمت آخرین معامله یا پایانیِ مثبت دارند؛ pDrCotVal و pClosing جداگانه در گزارش فیلدها شمرده می‌شوند و صفر قیمت معتبر نیست.`,
+    `${anyPriceRows.length} ردیف یکی از قیمت‌های مرجع مثبت (آخرین، پایانی، اولین، دیروز، کمینه یا بیشینه) دارند؛ قیمت مرجع به‌جای آخرین معامله نمایش داده نمی‌شود.`,
     "فیلدهای احتمالی فعالیت در گزارش جداگانه فقط از نظر مقدار مثبت/صفر/خالی/غیرعددی شمرده می‌شوند؛ تا زمان تأیید schema، هیچ‌کدام حجم، ارزش یا تعداد معامله قطعی تلقی نمی‌شوند.",
     "فیلدهای کمکی مانند pcl، pdv و pmo نیز فقط برای بررسی خام گزارش می‌شوند و به‌عنوان قیمت آخرین معامله یا پایانی تفسیر نمی‌شوند.",
     dEvenValues.length
-      ? \`مقادیر معتبر تاریخ dEven در پاسخ: ${dEvenValues.slice(0, 5).join(", ")}؛ تازگی snapshot هنوز اعتبارسنجی نشده است.\`
+      ? `مقادیر معتبر تاریخ dEven در پاسخ: ${dEvenValues.slice(0, 5).join(", ")}؛ تازگی snapshot هنوز اعتبارسنجی نشده است.`
       : "در رکوردهای این پاسخ، dEven تاریخ معتبر YYYYMMDD ارائه نکرده است؛ hEven فقط فیلد زمانی خام است و به‌تنهایی timestamp کامل نیست.",
     "این endpoint آزمایشی است؛ شمارش رکوردها به معنی کامل‌بودن بازار یا قابل‌معامله‌بودن همه نمادها نیست.",
   ];
 
   const samples = (currentQuotes.length ? currentQuotes : named).slice(0, 8).map((item) =>
-    \`${item.category} | ${item.symbol} | شرح: ${item.description || "ناموجود"} | آخرین: ${item.last !== null && item.last > 0 ? item.last : "ناموجود"} | پایانی: ${item.close !== null && item.close > 0 ? item.close : "ناموجود"} | اولین مرجع: ${item.first !== null && item.first > 0 ? item.first : "ناموجود"} | دیروز: ${item.yesterday !== null && item.yesterday > 0 ? item.yesterday : "ناموجود"}\`,
+    `${item.category} | ${item.symbol} | شرح: ${item.description || "ناموجود"} | آخرین: ${item.last !== null && item.last > 0 ? item.last : "ناموجود"} | پایانی: ${item.close !== null && item.close > 0 ? item.close : "ناموجود"} | اولین مرجع: ${item.first !== null && item.first > 0 ? item.first : "ناموجود"} | دیروز: ${item.yesterday !== null && item.yesterday > 0 ? item.yesterday : "ناموجود"}`,
   );
   return { validCount: currentQuotes.length, notes, samples, timestamp: null as string | null };
 }
