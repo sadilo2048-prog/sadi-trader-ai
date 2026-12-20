@@ -34,6 +34,13 @@ type Probe = {
   date_check_records?: number | null;
   date_check_timestamp?: string | null;
   date_check_error?: string | null;
+  live_index_status?: string | null;
+  live_index_http_status?: number | null;
+  live_index_records?: number | null;
+  live_index_date?: string | null;
+  live_index_time?: string | null;
+  live_index_value?: number | null;
+  live_index_error?: string | null;
 };
 
 const SOURCES = [
@@ -203,6 +210,87 @@ async function probeIndexHistory(indexCode: string): Promise<{
   }
 }
 
+
+async function probeIndexLastDay(indexCode: string): Promise<{
+  status: string;
+  httpStatus: number | null;
+  recordCount: number;
+  sourceDate: string | null;
+  sourceTime: string | null;
+  indexValue: number | null;
+  error: string | null;
+}> {
+  const endpoint = `https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/${encodeURIComponent(indexCode)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json, text/plain, */*",
+        "User-Agent": "Mozilla/5.0",
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return { status: "http_error", httpStatus: response.status, recordCount: 0, sourceDate: null, sourceTime: null, indexValue: null, error: `HTTP ${response.status}` };
+    }
+    const body = await response.text();
+    if (!body.trim()) {
+      return { status: "empty", httpStatus: response.status, recordCount: 0, sourceDate: null, sourceTime: null, indexValue: null, error: "پاسخ شاخص روز خالی است" };
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      return { status: "invalid_payload", httpStatus: response.status, recordCount: 0, sourceDate: null, sourceTime: null, indexValue: null, error: "پاسخ شاخص روز JSON معتبر نیست" };
+    }
+    const objectPayload =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? (payload as Record<string, unknown>)
+        : null;
+    const rows = Array.isArray(payload)
+      ? payload
+      : objectPayload && Array.isArray(objectPayload.indexB1)
+        ? objectPayload.indexB1
+        : objectPayload
+          ? Object.values(objectPayload).find(Array.isArray) ?? []
+          : [];
+    const first = rows.find((row) => row && typeof row === "object" && !Array.isArray(row)) as Record<string, unknown> | undefined;
+    if (!first) {
+      return { status: "empty", httpStatus: response.status, recordCount: rows.length, sourceDate: null, sourceTime: null, indexValue: null, error: "رکورد شاخص در پاسخ پیدا نشد" };
+    }
+    const rawDate = String(first.dEven ?? "").replace(/\D/g, "");
+    const dateOk = /^\d{8}$/.test(rawDate) &&
+      Number(rawDate.slice(4, 6)) >= 1 && Number(rawDate.slice(4, 6)) <= 12 &&
+      Number(rawDate.slice(6, 8)) >= 1 && Number(rawDate.slice(6, 8)) <= 31;
+    const rawTime = String(first.hEven ?? "").replace(/\D/g, "").padStart(6, "0");
+    const timeOk = /^\d{6}$/.test(rawTime) &&
+      Number(rawTime.slice(0, 2)) <= 23 &&
+      Number(rawTime.slice(2, 4)) <= 59 &&
+      Number(rawTime.slice(4, 6)) <= 59;
+    return {
+      status: dateOk ? "verified" : "date_missing",
+      httpStatus: response.status,
+      recordCount: rows.length,
+      sourceDate: dateOk ? `${rawDate.slice(0, 4)}/${rawDate.slice(4, 6)}/${rawDate.slice(6, 8)}` : null,
+      sourceTime: timeOk ? `${rawTime.slice(0, 2)}:${rawTime.slice(2, 4)}:${rawTime.slice(4, 6)}` : null,
+      indexValue: numericValue(first.xDrNivJIdx004),
+      error: dateOk ? null : "فیلد dEven در پاسخ شاخص روز معتبر نیست",
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error && error.name === "AbortError"
+        ? "مهلت پاسخ شاخص روز تمام شد"
+        : error instanceof Error
+          ? error.message
+          : "خطای ناشناخته در دریافت شاخص روز";
+    return { status: "unavailable", httpStatus: null, recordCount: 0, sourceDate: null, sourceTime: null, indexValue: null, error: message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
   const startedAt = Date.now();
   const receivedAt = () => new Date().toLocaleString("fa-IR");
@@ -338,6 +426,14 @@ export default function App() {
     const indexProbe = checked.find((item) => item.endpoint.includes("SelectedIndexes"));
     if (indexProbe?.index_code) {
       const dateCheck = await probeIndexHistory(indexProbe.index_code);
+      const liveCheck = await probeIndexLastDay(indexProbe.index_code);
+      indexProbe.live_index_status = liveCheck.status;
+      indexProbe.live_index_http_status = liveCheck.httpStatus;
+      indexProbe.live_index_records = liveCheck.recordCount;
+      indexProbe.live_index_date = liveCheck.sourceDate;
+      indexProbe.live_index_time = liveCheck.sourceTime;
+      indexProbe.live_index_value = liveCheck.indexValue;
+      indexProbe.live_index_error = liveCheck.error;
       indexProbe.date_check_status = dateCheck.status;
       indexProbe.date_check_http_status = dateCheck.httpStatus;
       indexProbe.date_check_records = dateCheck.recordCount;
@@ -389,6 +485,12 @@ export default function App() {
         lines.push(`Index history HTTP: ${item.date_check_http_status ?? "N/A"}`);
         lines.push(`Index history records: ${item.date_check_records ?? "N/A"}`);
         lines.push(`Index history source date: ${item.date_check_timestamp ?? "Not verified"}`);
+        lines.push(`Live index endpoint status: ${item.live_index_status ?? "Not checked"}`);
+        lines.push(`Live index HTTP: ${item.live_index_http_status ?? "N/A"}`);
+        lines.push(`Live index records: ${item.live_index_records ?? "N/A"}`);
+        lines.push(`Live index source date/time: ${item.live_index_date ?? "Not verified"} ${item.live_index_time ?? ""}`);
+        lines.push(`Live index value: ${item.live_index_value ?? "N/A"}`);
+        if (item.live_index_error) lines.push(`Live index error: ${item.live_index_error}`);
         if (item.date_check_error) lines.push(`Index history error: ${item.date_check_error}`);
       }
       item.quality_notes?.forEach((note) => lines.push(`Data quality: ${note}`));
@@ -497,6 +599,12 @@ export default function App() {
               </Text>
             ) : null}
             {item.date_check_error ? <Text style={styles.error}>{item.date_check_error}</Text> : null}
+            {item.live_index_status ? (
+              <Text style={styles.detail}>
+                شاخص لحظه‌ای (B1LastDay): {item.live_index_status} · تاریخ: {item.live_index_date ?? "نامشخص"} · ساعت: {item.live_index_time ?? "نامشخص"} · مقدار: {item.live_index_value ?? "ناموجود"}
+              </Text>
+            ) : null}
+            {item.live_index_error ? <Text style={styles.error}>{item.live_index_error}</Text> : null}
             {item.quality_notes?.map((note, index) => (
               <Text key={index} style={styles.detail}>{note}</Text>
             ))}
