@@ -28,6 +28,12 @@ type Probe = {
   source_timestamp?: string | null;
   quality_notes?: string[] | null;
   normalized_samples?: string[] | null;
+  index_code?: string | null;
+  date_check_status?: string | null;
+  date_check_http_status?: number | null;
+  date_check_records?: number | null;
+  date_check_timestamp?: string | null;
+  date_check_error?: string | null;
 };
 
 const SOURCES = [
@@ -123,6 +129,80 @@ function analyzeIndexRows(rows: unknown[]) {
   };
 }
 
+async function probeIndexHistory(indexCode: string): Promise<{
+  status: string;
+  httpStatus: number | null;
+  recordCount: number;
+  sourceDate: string | null;
+  error: string | null;
+}> {
+  const endpoint = `https://cdn.tsetmc.com/api/Index/GetIndexB2History/${encodeURIComponent(indexCode)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json, text/plain, */*",
+        "User-Agent": "Mozilla/5.0",
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return { status: "http_error", httpStatus: response.status, recordCount: 0, sourceDate: null, error: `HTTP ${response.status}` };
+    }
+    const body = await response.text();
+    if (!body.trim()) {
+      return { status: "empty", httpStatus: response.status, recordCount: 0, sourceDate: null, error: "پاسخ تاریخچه خالی است" };
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      return { status: "invalid_payload", httpStatus: response.status, recordCount: 0, sourceDate: null, error: "پاسخ تاریخچه JSON معتبر نیست" };
+    }
+    const objectPayload =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? (payload as Record<string, unknown>)
+        : null;
+    const historyRows = Array.isArray(payload)
+      ? payload
+      : objectPayload && Array.isArray(objectPayload.indexB2)
+        ? objectPayload.indexB2
+        : objectPayload
+          ? Object.values(objectPayload).find(Array.isArray) ?? []
+          : [];
+    const dates = historyRows
+      .map((row) => {
+        if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+        const raw = String((row as Record<string, unknown>).dEven ?? "").replace(/\\D/g, "");
+        return /^\\d{8}$/.test(raw) ? raw : null;
+      })
+      .filter((date): date is string => date !== null)
+      .sort((a, b) => b.localeCompare(a));
+    const sourceDate = dates[0]
+      ? `${dates[0].slice(0, 4)}/${dates[0].slice(4, 6)}/${dates[0].slice(6, 8)}`
+      : null;
+    return {
+      status: sourceDate ? "verified" : "date_missing",
+      httpStatus: response.status,
+      recordCount: historyRows.length,
+      sourceDate,
+      error: sourceDate ? null : "در پاسخ تاریخچه، تاریخ معتبر dEven پیدا نشد",
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error && error.name === "AbortError"
+        ? "مهلت پاسخ تاریخچه تمام شد"
+        : error instanceof Error
+          ? error.message
+          : "خطای ناشناخته در دریافت تاریخچه";
+    return { status: "unavailable", httpStatus: null, recordCount: 0, sourceDate: null, error: message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
   const startedAt = Date.now();
   const receivedAt = () => new Date().toLocaleString("fa-IR");
@@ -215,6 +295,9 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
       quality_notes: quality.notes,
       normalized_samples: quality.samples,
       payload_keys: keys,
+      index_code: item.endpoint.includes("SelectedIndexes") && firstRecord?.insCode != null
+        ? String(firstRecord.insCode)
+        : null,
       sample_records: sampleRows.map((row) => {
         try {
           const serialized = JSON.stringify(row, null, 2);
@@ -252,6 +335,32 @@ export default function App() {
     setLoading(true);
     setResults([]);
     const checked = await Promise.all(SOURCES.map(probeSource));
+    const indexProbe = checked.find((item) => item.endpoint.includes("SelectedIndexes"));
+    if (indexProbe?.index_code) {
+      const dateCheck = await probeIndexHistory(indexProbe.index_code);
+      indexProbe.date_check_status = dateCheck.status;
+      indexProbe.date_check_http_status = dateCheck.httpStatus;
+      indexProbe.date_check_records = dateCheck.recordCount;
+      indexProbe.date_check_timestamp = dateCheck.sourceDate;
+      indexProbe.date_check_error = dateCheck.error;
+      if (dateCheck.status === "verified" && dateCheck.sourceDate) {
+        indexProbe.source_timestamp = dateCheck.sourceDate;
+        indexProbe.quality_notes = [
+          ...(indexProbe.quality_notes ?? []).filter((note) => !note.includes("تاریخ dEven ناموجود")),
+          `تاریخ آخرین رکورد در تاریخچه روزانه شاخص: ${dateCheck.sourceDate}؛ این تاریخ به‌تنهایی زنده‌بودن قیمت لحظه‌ای را ثابت نمی‌کند.`,
+        ];
+      } else {
+        indexProbe.quality_notes = [
+          ...(indexProbe.quality_notes ?? []),
+          `تطبیق تاریخ با تاریخچه روزانه شاخص موفق نشد: ${dateCheck.error ?? dateCheck.status}. تازگی داده همچنان تأییدنشده است.`,
+        ];
+      }
+    } else if (indexProbe) {
+      indexProbe.quality_notes = [
+        ...(indexProbe.quality_notes ?? []),
+        "کد شاخص برای بررسی تاریخچه روزانه پیدا نشد؛ تازگی داده تأییدنشده است.",
+      ];
+    }
     setResults(checked);
     setTestedAt(new Date().toLocaleString("fa-IR"));
     setLoading(false);
@@ -275,6 +384,13 @@ export default function App() {
       lines.push(`Records: ${item.record_count ?? "N/A"}`);
       lines.push(`Valid normalized records: ${item.valid_record_count ?? "N/A"}`);
       lines.push(`Source date: ${item.source_timestamp ?? "Not provided / not validated"}`);
+      if (item.date_check_status) {
+        lines.push(`Index history date check: ${item.date_check_status}`);
+        lines.push(`Index history HTTP: ${item.date_check_http_status ?? "N/A"}`);
+        lines.push(`Index history records: ${item.date_check_records ?? "N/A"}`);
+        lines.push(`Index history source date: ${item.date_check_timestamp ?? "Not verified"}`);
+        if (item.date_check_error) lines.push(`Index history error: ${item.date_check_error}`);
+      }
       item.quality_notes?.forEach((note) => lines.push(`Data quality: ${note}`));
       if (item.normalized_samples?.length) {
         lines.push("Normalized preview:");
@@ -375,6 +491,12 @@ export default function App() {
             <Text style={styles.detail}>تعداد رکورد: {item.record_count ?? "—"}</Text>
             <Text style={styles.detail}>رکوردهای نرمال‌شده و معتبر: {item.valid_record_count ?? "در دسترس نیست"}</Text>
             <Text style={styles.detail}>تاریخ منبع: {item.source_timestamp ?? "ناموجود / تأییدنشده"}</Text>
+            {item.date_check_status ? (
+              <Text style={styles.detail}>
+                بررسی تاریخچه شاخص: {item.date_check_status} · تاریخ: {item.date_check_timestamp ?? "تأیید نشد"} · رکورد: {item.date_check_records ?? 0}
+              </Text>
+            ) : null}
+            {item.date_check_error ? <Text style={styles.error}>{item.date_check_error}</Text> : null}
             {item.quality_notes?.map((note, index) => (
               <Text key={index} style={styles.detail}>{note}</Text>
             ))}
