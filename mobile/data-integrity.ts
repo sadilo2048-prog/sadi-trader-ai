@@ -223,13 +223,13 @@ export function verifyInstrumentIdentity(
 ): {
   status:
     | "matched"
+    | "matched_without_inscode_echo"
     | "symbol_mismatch"
     | "marketwatch_id_mismatch"
     | "inscode_mismatch"
     | "instrument_id_mismatch"
     | "missing_symbol"
     | "missing_marketwatch_id"
-    | "missing_inscode"
     | "missing_instrument_id"
     | "invalid";
   actualSymbol: string | null;
@@ -267,8 +267,9 @@ export function verifyInstrumentIdentity(
   if (normalizeTickerSymbol(actualSymbol) !== candidate.normalizedSymbol) {
     return { status: "symbol_mismatch", ...observed };
   }
-  if (!actualInsCode) return { status: "missing_inscode", ...observed };
-  if (actualInsCode !== candidate.marketInsCode) {
+  // Some identity responses return insCode=0 as an omitted/unavailable echo.
+  // Do not treat that sentinel as a mismatch; positive, conflicting IDs remain a hard failure.
+  if (actualInsCode && actualInsCode !== "0" && actualInsCode !== candidate.marketInsCode) {
     return { status: "inscode_mismatch", ...observed };
   }
   if (!candidate.marketInstrumentId) {
@@ -280,6 +281,9 @@ export function verifyInstrumentIdentity(
   if (!actualInstrumentId) return { status: "missing_instrument_id", ...observed };
   if (actualInstrumentId !== candidate.tseIsin.toUpperCase()) {
     return { status: "instrument_id_mismatch", ...observed };
+  }
+  if (!actualInsCode || actualInsCode === "0") {
+    return { status: "matched_without_inscode_echo", ...observed };
   }
   return { status: "matched", ...observed };
 }
