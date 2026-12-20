@@ -175,8 +175,8 @@ async function probeIndexHistory(indexCode: string): Promise<{
     const dates = historyRows
       .map((row) => {
         if (!row || typeof row !== "object" || Array.isArray(row)) return null;
-        const raw = String((row as Record<string, unknown>).dEven ?? "").replace(/\\D/g, "");
-        return /^\\d{8}$/.test(raw) ? raw : null;
+        const raw = String((row as Record<string, unknown>).dEven ?? "").replace(/\D/g, "");
+        return /^\d{8}$/.test(raw) ? raw : null;
       })
       .filter((date): date is string => date !== null)
       .sort((a, b) => b.localeCompare(a));
