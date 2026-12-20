@@ -1,6 +1,7 @@
 export type MarketWatchNormalizedRow = {
   symbol: string;
   normalizedSymbol: string;
+  isin: string | null;
   description: string;
   last: number | null;
   close: number | null;
@@ -105,6 +106,7 @@ export function normalizeMarketWatchRows(rows: unknown[]): MarketWatchNormalized
     return [{
       symbol,
       normalizedSymbol: normalizeTickerSymbol(symbol),
+      isin: String(item.cIsin ?? item.isin ?? item.instrumentId ?? "").trim() || null,
       description,
       last,
       close,
