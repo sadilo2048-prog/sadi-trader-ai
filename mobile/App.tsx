@@ -492,14 +492,14 @@ export default function App() {
       } else {
         indexProbe.quality_notes = [
           ...(indexProbe.quality_notes ?? []),
-          `تطبیق تاریخ با تاریخچه روزانه شاخص موفق نشد: ${dateCheck.error ?? dateCheck.status}. تازگی داده همچنان تأییدنشده است.`,
+          `تاریخ معتبر در endpoint تاریخچه پیدا نشد: ${dateCheck.error ?? dateCheck.status}. تازگی داده همچنان تأییدنشده است.`,
         ];
-        if (liveCheck.status === "matched") {
-          indexProbe.quality_notes = [
-            ...(indexProbe.quality_notes ?? []),
-            "مقدار و ساعت دو endpoint شاخص با هم تطبیق دارند؛ این تطبیق به‌تنهایی تازگی واقعی بازار یا زنده‌بودن داده را ثابت نمی‌کند.",
-          ];
-        }
+      }
+      if (liveCheck.status === "matched") {
+        indexProbe.quality_notes = [
+          ...(indexProbe.quality_notes ?? []),
+          "مقدار و ساعت دو endpoint شاخص با هم تطبیق دارند؛ این تطبیق به‌تنهایی تازگی واقعی بازار یا زنده‌بودن داده را ثابت نمی‌کند.",
+        ];
       }
     } else if (indexProbe) {
       indexProbe.quality_notes = [
