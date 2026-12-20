@@ -191,7 +191,7 @@ async function probeIndexHistory(indexCode: string): Promise<{
       ? `${dates[0].slice(0, 4)}/${dates[0].slice(4, 6)}/${dates[0].slice(6, 8)}`
       : null;
     return {
-      status: sourceDate ? "verified" : "date_missing",
+      status: sourceDate ? "date_found" : "date_missing",
       httpStatus: response.status,
       recordCount: historyRows.length,
       sourceDate,
@@ -289,7 +289,7 @@ async function probeIndexLastDay(
     const timeLagSeconds = hasReference ? toSeconds(referenceTimeNumber) - toSeconds(timeNumber) : null;
     const valueTolerance = referenceValue === null ? null : Math.max(1, Math.abs(referenceValue) * 0.0005);
     const valueDifference = referenceValue === null || indexValue === null ? null : Math.abs(referenceValue - indexValue);
-    const timeMatches = hasReference && timeLagSeconds !== null && timeLagSeconds <= 300;
+    const timeMatches = hasReference && timeLagSeconds !== null && Math.abs(timeLagSeconds) <= 300;
     const valueMatches = hasReference && valueDifference !== null && valueTolerance !== null && valueDifference <= valueTolerance;
     const verified = timeMatches && valueMatches;
     let error: string | null = null;
@@ -301,7 +301,7 @@ async function probeIndexLastDay(
       error = `مقدار شاخص روزانه با فهرست شاخص‌ها تطبیق ندارد (اختلاف: ${valueDifference})`;
     }
     return {
-      status: verified ? "verified" : "stale_or_mismatched",
+      status: verified ? "matched" : "stale_or_mismatched",
       httpStatus: response.status,
       recordCount: rows.length,
       sourceDate: `${latest.date.slice(0, 4)}/${latest.date.slice(4, 6)}/${latest.date.slice(6, 8)}`,
@@ -484,17 +484,22 @@ export default function App() {
       indexProbe.date_check_records = dateCheck.recordCount;
       indexProbe.date_check_timestamp = dateCheck.sourceDate;
       indexProbe.date_check_error = dateCheck.error;
-      if (dateCheck.status === "verified" && dateCheck.sourceDate) {
-        indexProbe.source_timestamp = dateCheck.sourceDate;
+      if (dateCheck.status === "date_found" && dateCheck.sourceDate) {
         indexProbe.quality_notes = [
           ...(indexProbe.quality_notes ?? []).filter((note) => !note.includes("تاریخ dEven ناموجود")),
-          `تاریخ آخرین رکورد در تاریخچه روزانه شاخص: ${dateCheck.sourceDate}؛ این تاریخ به‌تنهایی زنده‌بودن قیمت لحظه‌ای را ثابت نمی‌کند.`,
+          `آخرین تاریخ موجود در endpoint تاریخچه: ${dateCheck.sourceDate}؛ این فقط وجود رکورد تاریخی را نشان می‌دهد و تازگی شاخص را تأیید نمی‌کند.`,
         ];
       } else {
         indexProbe.quality_notes = [
           ...(indexProbe.quality_notes ?? []),
           `تطبیق تاریخ با تاریخچه روزانه شاخص موفق نشد: ${dateCheck.error ?? dateCheck.status}. تازگی داده همچنان تأییدنشده است.`,
         ];
+        if (liveCheck.status === "matched") {
+          indexProbe.quality_notes = [
+            ...(indexProbe.quality_notes ?? []),
+            "مقدار و ساعت دو endpoint شاخص با هم تطبیق دارند؛ این تطبیق به‌تنهایی تازگی واقعی بازار یا زنده‌بودن داده را ثابت نمی‌کند.",
+          ];
+        }
       }
     } else if (indexProbe) {
       indexProbe.quality_notes = [
@@ -640,13 +645,13 @@ export default function App() {
             <Text style={styles.detail}>تاریخ منبع: {item.source_timestamp ?? "ناموجود / تأییدنشده"}</Text>
             {item.date_check_status ? (
               <Text style={styles.detail}>
-                بررسی تاریخچه شاخص: {item.date_check_status} · تاریخ: {item.date_check_timestamp ?? "تأیید نشد"} · رکورد: {item.date_check_records ?? 0}
+                بررسی تاریخچه شاخص: {item.date_check_status === "date_found" ? "تاریخ پیدا شد" : item.date_check_status} · تاریخ: {item.date_check_timestamp ?? "تأیید نشد"} · رکورد: {item.date_check_records ?? 0}
               </Text>
             ) : null}
             {item.date_check_error ? <Text style={styles.error}>{item.date_check_error}</Text> : null}
             {item.live_index_status ? (
               <Text style={styles.detail}>
-                شاخص لحظه‌ای (B1LastDay): {item.live_index_status} · تاریخ: {item.live_index_date ?? "نامشخص"} · ساعت: {item.live_index_time ?? "نامشخص"} · مقدار: {item.live_index_value ?? "ناموجود"}
+                بررسی همخوانی شاخص (B1LastDay): {item.live_index_status === "matched" ? "دو پاسخ همخوان" : item.live_index_status} · تاریخ: {item.live_index_date ?? "نامشخص"} · ساعت: {item.live_index_time ?? "نامشخص"} · مقدار: {item.live_index_value ?? "ناموجود"}
               </Text>
             ) : null}
             {item.live_index_error ? <Text style={styles.error}>{item.live_index_error}</Text> : null}
