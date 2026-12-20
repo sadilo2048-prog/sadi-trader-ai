@@ -1,6 +1,7 @@
 name: Backend and mobile checks
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - "prototype/**"
