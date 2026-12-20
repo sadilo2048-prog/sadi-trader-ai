@@ -122,27 +122,55 @@ function analyzeTseRows(rows: unknown[]) {
 }
 
 function analyzeMarketWatchRows(rows: unknown[]) {
-  const nameKeys = ["lVal18AFC", "lVal30", "instrumentName", "symbol", "name"];
-  const priceKeys = ["pClosing", "pDrCotVal", "pClosing", "lastPrice", "closingPrice", "price"];
-  const valid = rows.filter((row) => {
-    if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  // Field names confirmed against the returned GetMarketWatch schema:
+  // lva = short symbol, lvc = instrument description,
+  // pDrCotVal = last traded price, pClosing = closing price.
+  const inspected = rows.map((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
     const item = row as Record<string, unknown>;
-    const hasName = nameKeys.some((key) => item[key] !== undefined && String(item[key]).trim() !== "");
-    const hasPrice = priceKeys.some((key) => numericValue(item[key]) !== null);
-    return hasName && hasPrice;
-  });
+    const symbol = String(item.lva ?? item.lVal18AFC ?? item.instrumentName ?? item.symbol ?? "").trim();
+    const description = String(item.lvc ?? item.lVal30 ?? item.companyNamePersian ?? "").trim();
+    const last = numericValue(item.pDrCotVal);
+    const close = numericValue(item.pClosing);
+    const first = numericValue(item.pf);
+    const yesterday = numericValue(item.py);
+    const low = numericValue(item.pmn);
+    const high = numericValue(item.pmx);
+    const hasCurrentPrice = [last, close].some((value) => value !== null && value > 0);
+    const hasAnyPrice = [last, close, first, yesterday, low, high].some(
+      (value) => value !== null && value > 0,
+    );
+    const hasActivity = ["zTotTran", "qTotTran5J", "qTotCap"].some((key) => {
+      const value = numericValue(item[key]);
+      return value !== null && value > 0;
+    });
+    return { symbol, description, last, close, first, yesterday, low, high, hasCurrentPrice, hasAnyPrice, hasActivity };
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const named = inspected.filter((item) => item.symbol.length > 0);
+  const currentQuotes = named.filter((item) => item.hasCurrentPrice);
+  const anyPriceRows = named.filter((item) => item.hasAnyPrice);
+  const activityRows = named.filter((item) => item.hasActivity);
+  const dEvenValues = [...new Set(rows
+    .filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row))
+    .map((row) => String(row.dEven ?? "").replace(/\\D/g, ""))
+    .filter((value) => /^\\d{8}$/.test(value)))];
+
   const notes = [
-    `از ${rows.length} ردیف دیده‌بان، ${valid.length} ردیف دارای نام و حداقل یک فیلد قیمت شناخته‌شده‌اند؛ این شمارش اولیه است و به معنی کامل‌بودن بازار نیست.`,
-    "این endpoint آزمایشی و مستندنشده است؛ نام فیلدها و معنای زمان‌ها باید با نمونه خام تطبیق داده شود.",
-    "زمان دریافت پاسخ از زمان آخرین معامله تفکیک می‌شود؛ تازگی تا زمان اعتبارسنجی تاریخ/ساعت منبع تأییدنشده می‌ماند.",
+    `از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.`,
+    `${currentQuotes.length} ردیف نماد، قیمت آخرین معامله یا پایانیِ مثبت دارند؛ صفر به‌عنوان قیمت معتبر شمرده نشده است.`,
+    `${anyPriceRows.length} ردیف دست‌کم یکی از فیلدهای قیمت مرجع (آخرین، پایانی، اولین، دیروز، کمینه یا بیشینه) را با مقدار مثبت دارند؛ ${activityRows.length} ردیف نیز حداقل یکی از فیلدهای فعالیت عددیِ مثبت دارند.`,
+    "طبق ساختار مشاهده‌شده، lva نماد و lvc شرح ابزار است؛ pDrCotVal آخرین معامله و pClosing قیمت پایانی است. فیلدهای کمکی مانند pdv و pmo بدون تأیید مستقل به‌عنوان آخرین معامله تفسیر نمی‌شوند.",
+    dEvenValues.length
+      ? `مقادیر معتبر تاریخ dEven در پاسخ: ${dEvenValues.slice(0, 5).join(", ")}؛ این تاریخ‌ها هنوز از نظر تازگی snapshot اعتبارسنجی نشده‌اند.`
+      : "در رکوردهای این پاسخ، dEven تاریخ معتبر YYYYMMDD ارائه نکرده است؛ hEven فقط به‌عنوان فیلد زمانی خام ثبت می‌شود و به‌تنهایی timestamp کامل نیست.",
+    "این endpoint آزمایشی است؛ شمارش رکوردها به معنی کامل‌بودن بازار یا قابل‌معامله‌بودن همه نمادها نیست.",
   ];
-  const samples = valid.slice(0, 3).map((row) => {
-    const item = row as Record<string, unknown>;
-    const name = nameKeys.map((key) => item[key]).find((value) => value !== undefined);
-    const price = priceKeys.map((key) => item[key]).find((value) => numericValue(value) !== null);
-    return `${String(name ?? "نامشخص")} | فیلد قیمت نمونه: ${String(price ?? "ناموجود")}`;
-  });
-  return { validCount: valid.length, notes, samples, timestamp: null as string | null };
+
+  const samples = (currentQuotes.length ? currentQuotes : named).slice(0, 3).map((item) =>
+    `${item.symbol} | شرح: ${item.description || "ناموجود"} | آخرین: ${item.last !== null && item.last > 0 ? item.last : "ناموجود"} | پایانی: ${item.close !== null && item.close > 0 ? item.close : "ناموجود"} | اولین: ${item.first !== null && item.first > 0 ? item.first : "ناموجود"} | دیروز: ${item.yesterday !== null && item.yesterday > 0 ? item.yesterday : "ناموجود"} | کمینه: ${item.low !== null && item.low > 0 ? item.low : "ناموجود"} | بیشینه: ${item.high !== null && item.high > 0 ? item.high : "ناموجود"}`,
+  );
+  return { validCount: currentQuotes.length, notes, samples, timestamp: null as string | null };
 }
 
 function analyzeIndexRows(rows: unknown[]) {
@@ -570,7 +598,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.1",
+      "App version: 0.1.2",
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
