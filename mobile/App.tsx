@@ -28,6 +28,7 @@ type Probe = {
   source_timestamp?: string | null;
   quality_notes?: string[] | null;
   normalized_samples?: string[] | null;
+  field_diagnostics?: string[] | null;
   index_code?: string | null;
   date_check_status?: string | null;
   date_check_http_status?: number | null;
@@ -54,6 +55,11 @@ const SOURCES = [
     endpoint:
       "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/1",
   },
+  {
+    source: "دیده‌بان کامل TSETMC (آزمایشی)",
+    endpoint:
+      "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0",
+  },
 ];
 
 // Convert the TSE API's plain numbers and nested { value, state } objects
@@ -73,6 +79,20 @@ function numericValue(input: unknown): number | null {
   if (!normalized || normalized === "-" || normalized === "—") return null;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function inspectTemporalFields(rows: unknown[]): string[] {
+  const values = new Map<string, string[]>();
+  rows.slice(0, 20).forEach((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return;
+    Object.entries(row as Record<string, unknown>).forEach(([key, value]) => {
+      if (!/(date|time|even|timestamp|update|marketstatus)/i.test(key)) return;
+      const list = values.get(key) ?? [];
+      if (list.length < 5) list.push(String(value ?? "null"));
+      values.set(key, list);
+    });
+  });
+  return [...values.entries()].map(([key, samples]) => `${key}: ${samples.join(" | ")}`);
 }
 
 function analyzeTseRows(rows: unknown[]) {
@@ -98,6 +118,30 @@ function analyzeTseRows(rows: unknown[]) {
     "این پاسخ تاریخ/زمان معامله را در فیلدهای بررسی‌شده نشان نمی‌دهد؛ تازگی داده تأیید نشده است.",
     "قیمت‌های تو در تو به مقدار عددی تبدیل شده‌اند؛ وضعیت اصلی فیلدها برای بررسی خام در نمونه JSON حفظ می‌شود.",
   ];
+  return { validCount: valid.length, notes, samples, timestamp: null as string | null };
+}
+
+function analyzeMarketWatchRows(rows: unknown[]) {
+  const nameKeys = ["lVal18AFC", "lVal30", "instrumentName", "symbol", "name"];
+  const priceKeys = ["pClosing", "pDrCotVal", "pClosing", "lastPrice", "closingPrice", "price"];
+  const valid = rows.filter((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+    const item = row as Record<string, unknown>;
+    const hasName = nameKeys.some((key) => item[key] !== undefined && String(item[key]).trim() !== "");
+    const hasPrice = priceKeys.some((key) => numericValue(item[key]) !== null);
+    return hasName && hasPrice;
+  });
+  const notes = [
+    `از ${rows.length} ردیف دیده‌بان، ${valid.length} ردیف دارای نام و حداقل یک فیلد قیمت شناخته‌شده‌اند؛ این شمارش اولیه است و به معنی کامل‌بودن بازار نیست.`,
+    "این endpoint آزمایشی و مستندنشده است؛ نام فیلدها و معنای زمان‌ها باید با نمونه خام تطبیق داده شود.",
+    "زمان دریافت پاسخ از زمان آخرین معامله تفکیک می‌شود؛ تازگی تا زمان اعتبارسنجی تاریخ/ساعت منبع تأییدنشده می‌ماند.",
+  ];
+  const samples = valid.slice(0, 3).map((row) => {
+    const item = row as Record<string, unknown>;
+    const name = nameKeys.map((key) => item[key]).find((value) => value !== undefined);
+    const price = priceKeys.map((key) => item[key]).find((value) => numericValue(value) !== null);
+    return `${String(name ?? "نامشخص")} | فیلد قیمت نمونه: ${String(price ?? "ناموجود")}`;
+  });
   return { validCount: valid.length, notes, samples, timestamp: null as string | null };
 }
 
@@ -388,15 +432,23 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
           : [];
     const quality = item.endpoint.includes("MarketWatchCash")
       ? analyzeTseRows(rows)
-      : analyzeIndexRows(rows);
+      : item.endpoint.includes("GetMarketWatch")
+        ? analyzeMarketWatchRows(rows)
+        : analyzeIndexRows(rows);
     const sampleRows = rows.slice(0, 3);
     const firstRecord = sampleRows.find(
       (row) => row && typeof row === "object" && !Array.isArray(row),
     ) as Record<string, unknown> | undefined;
-    const keys = firstRecord
-      ? Object.keys(firstRecord).slice(0, 30)
+    const keySet = new Set<string>();
+    rows.slice(0, 25).forEach((row) => {
+      if (row && typeof row === "object" && !Array.isArray(row)) {
+        Object.keys(row as Record<string, unknown>).forEach((key) => keySet.add(key));
+      }
+    });
+    const keys = keySet.size > 0
+      ? [...keySet].slice(0, 60)
       : objectPayload
-        ? Object.keys(objectPayload).slice(0, 30)
+        ? Object.keys(objectPayload).slice(0, 60)
         : null;
     const isEmpty =
       body.trim() === "{}" ||
@@ -413,6 +465,7 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
       source_timestamp: quality.timestamp,
       quality_notes: quality.notes,
       normalized_samples: quality.samples,
+      field_diagnostics: inspectTemporalFields(rows),
       payload_keys: keys,
       index_code: item.endpoint.includes("SelectedIndexes") && firstRecord?.insCode != null
         ? String(firstRecord.insCode)
@@ -517,7 +570,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.0",
+      "App version: 0.1.1",
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
@@ -544,6 +597,7 @@ export default function App() {
         if (item.date_check_error) lines.push(`Index history error: ${item.date_check_error}`);
       }
       item.quality_notes?.forEach((note) => lines.push(`Data quality: ${note}`));
+      item.field_diagnostics?.forEach((field) => lines.push(`Temporal field candidate: ${field}`));
       if (item.normalized_samples?.length) {
         lines.push("Normalized preview:");
         item.normalized_samples.forEach((sample) => lines.push(sample));
@@ -609,7 +663,7 @@ export default function App() {
           <View style={styles.summary}>
             <Text style={styles.summaryTitle}>
               {reachable === results.length
-                ? "هر دو منبع پاسخ داده‌اند"
+                ? "هر سه منبع پاسخ داده‌اند"
                 : reachable > 0
                   ? "اتصال ناقص است"
                   : "فعلاً هیچ منبعی پاسخ نداده است"}
@@ -696,7 +750,7 @@ export default function App() {
         </View>
 
         <Text style={styles.footer}>
-          نسخه آزمایشی ۰.۱ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
+          نسخه آزمایشی ۰.۱.۱ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
         </Text>
       </ScrollView>
     </SafeAreaView>
