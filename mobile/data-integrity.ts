@@ -129,6 +129,7 @@ export type InstrumentIdentityCandidate = {
   normalizedSymbol: string;
   tseIsin: string;
   marketInsCode: string;
+  marketInstrumentId: string | null;
 };
 
 function identifierText(input: unknown): string {
@@ -157,7 +158,7 @@ export function buildIdentityCandidates(
     tseGroups.set(normalizedSymbol, group);
   });
 
-  const marketGroups = new Map<string, Array<{ symbol: string; insCode: string }>>();
+  const marketGroups = new Map<string, Array<{ symbol: string; insCode: string; instrumentId: string }>>();
   marketRows.forEach((value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
     const row = value as Record<string, unknown>;
@@ -167,7 +168,8 @@ export function buildIdentityCandidates(
     const group = marketGroups.get(normalizedSymbol) ?? [];
     group.push({
       symbol,
-      insCode: identifierText(row.insCode ?? row.inscode ?? row.insID),
+      insCode: identifierText(row.insCode ?? row.inscode),
+      instrumentId: identifierText(row.insID ?? row.instrumentID ?? row.instrumentId),
     });
     marketGroups.set(normalizedSymbol, group);
   });
@@ -197,6 +199,7 @@ export function buildIdentityCandidates(
       normalizedSymbol,
       tseIsin: left[0].isin.toUpperCase(),
       marketInsCode: right[0].insCode,
+      marketInstrumentId: right[0].instrumentId || null,
     });
   });
 
@@ -205,7 +208,8 @@ export function buildIdentityCandidates(
     notes: [
       `تطبیق هویتی: ${common.length} نماد مشترک بر اساس نام نرمال‌شده؛ ${candidates.length} مورد دارای هر دو شناسه ISIN و InsCode هستند.`,
       `موارد مبهم/تکراری: ${ambiguous}؛ ISIN ناموجود در TSE: ${missingTseIsin}؛ InsCode ناموجود در MarketWatch: ${missingMarketInsCode}.`,
-      `برای جلوگیری از مقایسه نادرست، ISIN درگاه TSE مستقیماً با InsCode عددی TSETMC مقایسه نمی‌شود؛ مسیر GetInstrumentIdentity باید cIsin را به InsCode وصل کند.`,
+      `شناسه ابزار ISIN در MarketWatch برای ${candidates.filter((candidate) => candidate.marketInstrumentId).length} مورد از ${candidates.length} نامزد نمونه‌پذیر موجود است؛ نبود آن به‌عنوان نقص هویت گزارش می‌شود.`,
+      "ISIN ابزار TSE با instrumentID در پاسخ هویت و insID در MarketWatch مقایسه می‌شود؛ cIsin شناسه شرکت است و جایگزین instrumentID ابزار نیست.",
       candidates.length
         ? `بررسی زنده هویت برای حداکثر ${Math.min(candidates.length, Math.max(0, maxSamples))} نمونه انجام می‌شود.`
         : "نمونه‌ای با هر دو شناسه پیدا نشد؛ تطبیق هویت بین دو منبع فعلاً قابل انجام نیست.",
@@ -216,32 +220,68 @@ export function buildIdentityCandidates(
 export function verifyInstrumentIdentity(
   candidate: InstrumentIdentityCandidate,
   payload: unknown,
-): { status: "matched" | "symbol_mismatch" | "isin_mismatch" | "missing_symbol" | "missing_isin" | "invalid"; actualSymbol: string | null; actualIsin: string | null } {
+): {
+  status:
+    | "matched"
+    | "symbol_mismatch"
+    | "marketwatch_id_mismatch"
+    | "inscode_mismatch"
+    | "instrument_id_mismatch"
+    | "missing_symbol"
+    | "missing_marketwatch_id"
+    | "missing_inscode"
+    | "missing_instrument_id"
+    | "invalid";
+  actualSymbol: string | null;
+  actualInstrumentId: string | null;
+  actualCompanyIsin: string | null;
+  actualInsCode: string | null;
+} {
+  const empty = {
+    actualSymbol: null,
+    actualInstrumentId: null,
+    actualCompanyIsin: null,
+    actualInsCode: null,
+  };
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return { status: "invalid", actualSymbol: null, actualIsin: null };
+    return { status: "invalid", ...empty };
   }
   const root = payload as Record<string, unknown>;
   const nested = root.instrumentIdentity ?? root.instrument ?? root;
   if (!nested || typeof nested !== "object" || Array.isArray(nested)) {
-    return { status: "invalid", actualSymbol: null, actualIsin: null };
+    return { status: "invalid", ...empty };
   }
   const item = nested as Record<string, unknown>;
+  // TSETMC documents lVal18AFC as the Persian ticker; lVal18 is a Latin name.
   const actualSymbol = identifierText(
-    item.lVal18 ?? item.lVal18AFC ?? item.instrumentName ?? item.symbol,
+    item.lVal18AFC ?? item.instrumentName ?? item.symbol ?? item.lVal18,
   ) || null;
-  const actualIsin = identifierText(
-    item.cIsin ?? item.instrumentId ?? item.isin,
+  const actualInstrumentId = identifierText(
+    item.instrumentID ?? item.instrumentId ?? item.insID,
   ).toUpperCase() || null;
+  const actualCompanyIsin = identifierText(item.cIsin).toUpperCase() || null;
+  const actualInsCode = identifierText(item.insCode) || null;
+  const observed = { actualSymbol, actualInstrumentId, actualCompanyIsin, actualInsCode };
 
-  if (!actualSymbol) return { status: "missing_symbol", actualSymbol, actualIsin };
+  if (!actualSymbol) return { status: "missing_symbol", ...observed };
   if (normalizeTickerSymbol(actualSymbol) !== candidate.normalizedSymbol) {
-    return { status: "symbol_mismatch", actualSymbol, actualIsin };
+    return { status: "symbol_mismatch", ...observed };
   }
-  if (!actualIsin) return { status: "missing_isin", actualSymbol, actualIsin };
-  if (actualIsin !== candidate.tseIsin.toUpperCase()) {
-    return { status: "isin_mismatch", actualSymbol, actualIsin };
+  if (!actualInsCode) return { status: "missing_inscode", ...observed };
+  if (actualInsCode !== candidate.marketInsCode) {
+    return { status: "inscode_mismatch", ...observed };
   }
-  return { status: "matched", actualSymbol, actualIsin };
+  if (!candidate.marketInstrumentId) {
+    return { status: "missing_marketwatch_id", ...observed };
+  }
+  if (candidate.marketInstrumentId.toUpperCase() !== candidate.tseIsin.toUpperCase()) {
+    return { status: "marketwatch_id_mismatch", ...observed };
+  }
+  if (!actualInstrumentId) return { status: "missing_instrument_id", ...observed };
+  if (actualInstrumentId !== candidate.tseIsin.toUpperCase()) {
+    return { status: "instrument_id_mismatch", ...observed };
+  }
+  return { status: "matched", ...observed };
 }
 
 function parseTehranTimestamp(dateInput: string | null, timeInput: string | null): number | null {
