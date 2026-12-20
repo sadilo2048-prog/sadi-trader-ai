@@ -728,7 +728,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.6",
+      "App version: 0.1.8",
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
