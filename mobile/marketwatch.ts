@@ -29,7 +29,7 @@ function numericValue(input: unknown): number | null {
   const normalized = input
     .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
     .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-    .replace(/[٬,\\s]/g, "")
+    .replace(/[٬,\s]/g, "")
     .replace(/٫/g, ".");
   if (!normalized || normalized === "-" || normalized === "—") return null;
   const parsed = Number(normalized);
@@ -58,7 +58,7 @@ export function normalizeTickerSymbol(input: unknown): string {
     .replace(/[ۀة]/g, "ه")
     .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
     .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-    .replace(/[\\s\\u200c\\u200d._-]+/g, "")
+    .replace(/[\s\u200c\u200d._-]+/g, "")
     .toLowerCase();
 }
 
