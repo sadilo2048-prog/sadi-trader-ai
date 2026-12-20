@@ -18,6 +18,8 @@ type Probe = {
   content_type?: string | null;
   record_count?: number | null;
   payload_keys?: string[] | null;
+  sample_records?: string[] | null;
+  received_at?: string | null;
   error?: string | null;
 };
 
@@ -75,22 +77,56 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
         error: "پاسخ JSON معتبر نیست",
       };
     }
-    const keys =
+    const objectPayload =
       payload && typeof payload === "object" && !Array.isArray(payload)
-        ? Object.keys(payload as Record<string, unknown>).slice(0, 20)
+        ? (payload as Record<string, unknown>)
         : null;
-    const recordCount = Array.isArray(payload)
-      ? payload.length
-      : keys
-        ? Object.values(payload as Record<string, unknown>).find(Array.isArray)?.length ?? keys.length
+    const nestedRows = objectPayload
+      ? Object.values(objectPayload).find(Array.isArray)
+      : null;
+    const rows = Array.isArray(payload)
+      ? payload
+      : Array.isArray(nestedRows)
+        ? nestedRows
+        : objectPayload
+          ? [objectPayload]
+          : [];
+    const sampleRows = rows.slice(0, 3);
+    const firstRecord = sampleRows.find(
+      (row) => row && typeof row === "object" && !Array.isArray(row),
+    ) as Record<string, unknown> | undefined;
+    const keys = firstRecord
+      ? Object.keys(firstRecord).slice(0, 30)
+      : objectPayload
+        ? Object.keys(objectPayload).slice(0, 30)
         : null;
+    const isEmpty =
+      body.trim() === "{}" ||
+      body.trim() === "[]" ||
+      (Array.isArray(payload) && payload.length === 0) ||
+      (Array.isArray(nestedRows) && nestedRows.length === 0);
     return {
       ...item,
-      status: body.trim() === "{}" || body.trim() === "[]" ? "empty" : "reachable",
+      status: isEmpty ? "empty" : "reachable",
       http_status: response.status,
       content_type: contentType,
-      record_count: recordCount,
+      record_count: Array.isArray(payload)
+        ? payload.length
+        : Array.isArray(nestedRows)
+          ? nestedRows.length
+          : keys?.length ?? null,
       payload_keys: keys,
+      sample_records: sampleRows.map((row) => {
+        try {
+          const serialized = JSON.stringify(row, null, 2);
+          return serialized.length > 1400
+            ? `${serialized.slice(0, 1400)}… [نمایش کوتاه‌شده]`
+            : serialized;
+        } catch {
+          return String(row);
+        }
+      }),
+      received_at: new Date().toLocaleString("fa-IR"),
     };
   } catch (error) {
     const message =
@@ -191,6 +227,27 @@ export default function App() {
             {item.content_type ? (
               <Text style={styles.detail}>نوع پاسخ: {item.content_type}</Text>
             ) : null}
+            {item.received_at ? (
+              <Text style={styles.detail}>زمان دریافت: {item.received_at}</Text>
+            ) : null}
+            {item.payload_keys?.length ? (
+              <View style={styles.preview}>
+                <Text style={styles.previewTitle}>فیلدهای شناسایی‌شده</Text>
+                <Text style={styles.previewText}>{item.payload_keys.join(" · ")}</Text>
+              </View>
+            ) : null}
+            {item.sample_records?.length ? (
+              <View style={styles.preview}>
+                <Text style={styles.previewTitle}>پیش‌نمایش حداکثر ۳ رکورد واقعی</Text>
+                {item.sample_records.map((record, index) => (
+                  <Text key={`${item.endpoint}-${index}`} style={styles.rawText}>
+                    {record}
+                  </Text>
+                ))}
+              </View>
+            ) : item.status === "empty" ? (
+              <Text style={styles.error}>منبع پاسخ داده اما رکوردی برای نمایش ندارد.</Text>
+            ) : null}
             {item.error ? <Text style={styles.error}>{item.error}</Text> : null}
           </View>
         ))}
@@ -226,6 +283,10 @@ const styles = StyleSheet.create({
   good: { color: "#70c69a" },
   bad: { color: "#e28b79" },
   detail: { color: "#aaa69b", textAlign: "right", fontSize: 12 },
+  preview: { marginTop: 6, padding: 11, borderRadius: 10, backgroundColor: "#0d0d0d", borderWidth: 1, borderColor: "#393326", gap: 7 },
+  previewTitle: { color: "#e5c76c", textAlign: "right", fontWeight: "700", fontSize: 12 },
+  previewText: { color: "#bdb6a4", textAlign: "right", fontSize: 11, lineHeight: 19 },
+  rawText: { color: "#b9d6c5", textAlign: "left", fontSize: 10, lineHeight: 15, fontFamily: "monospace" },
   error: { color: "#e28b79", textAlign: "right", fontSize: 12 },
   footer: { color: "#77736a", textAlign: "center", fontSize: 11, lineHeight: 19, marginTop: 8 },
 });
