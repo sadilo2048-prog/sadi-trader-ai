@@ -119,6 +119,126 @@ export function compareTseMarketWatch(tseRows: unknown[], marketRows: unknown[])
   return notes;
 }
 
+export type InstrumentIdentityCandidate = {
+  symbol: string;
+  normalizedSymbol: string;
+  tseIsin: string;
+  marketInsCode: string;
+};
+
+function identifierText(input: unknown): string {
+  if (input === null || input === undefined) return "";
+  if (typeof input === "object" && !Array.isArray(input)) {
+    const item = input as Record<string, unknown>;
+    return identifierText(item.value ?? item.code ?? item.id);
+  }
+  return String(input).trim();
+}
+
+export function buildIdentityCandidates(
+  tseRows: unknown[],
+  marketRows: unknown[],
+  maxSamples = 5,
+): { candidates: InstrumentIdentityCandidate[]; notes: string[] } {
+  const tseGroups = new Map<string, Array<{ symbol: string; isin: string }>>();
+  tseRows.forEach((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    const row = value as Record<string, unknown>;
+    const symbol = String(row.instrumentName ?? row.companyNamePersian ?? "").trim();
+    const normalizedSymbol = normalizeTickerSymbol(symbol);
+    if (!normalizedSymbol) return;
+    const group = tseGroups.get(normalizedSymbol) ?? [];
+    group.push({ symbol, isin: identifierText(row.instrumentId ?? row.cIsin ?? row.isin) });
+    tseGroups.set(normalizedSymbol, group);
+  });
+
+  const marketGroups = new Map<string, Array<{ symbol: string; insCode: string }>>();
+  marketRows.forEach((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    const row = value as Record<string, unknown>;
+    const symbol = String(row.lva ?? row.lVal18AFC ?? row.symbol ?? "").trim();
+    const normalizedSymbol = normalizeTickerSymbol(symbol);
+    if (!normalizedSymbol) return;
+    const group = marketGroups.get(normalizedSymbol) ?? [];
+    group.push({
+      symbol,
+      insCode: identifierText(row.insCode ?? row.inscode ?? row.insID),
+    });
+    marketGroups.set(normalizedSymbol, group);
+  });
+
+  const common = [...tseGroups.keys()].filter((symbol) => marketGroups.has(symbol));
+  const candidates: InstrumentIdentityCandidate[] = [];
+  let ambiguous = 0;
+  let missingTseIsin = 0;
+  let missingMarketInsCode = 0;
+  common.forEach((normalizedSymbol) => {
+    const left = tseGroups.get(normalizedSymbol) ?? [];
+    const right = marketGroups.get(normalizedSymbol) ?? [];
+    if (left.length !== 1 || right.length !== 1) {
+      ambiguous += 1;
+      return;
+    }
+    if (!left[0].isin) {
+      missingTseIsin += 1;
+      return;
+    }
+    if (!right[0].insCode) {
+      missingMarketInsCode += 1;
+      return;
+    }
+    candidates.push({
+      symbol: left[0].symbol,
+      normalizedSymbol,
+      tseIsin: left[0].isin.toUpperCase(),
+      marketInsCode: right[0].insCode,
+    });
+  });
+
+  return {
+    candidates: candidates.slice(0, Math.max(0, maxSamples)),
+    notes: [
+      `تطبیق هویتی: ${common.length} نماد مشترک بر اساس نام نرمال‌شده؛ ${candidates.length} مورد دارای هر دو شناسه ISIN و InsCode هستند.`,
+      `موارد مبهم/تکراری: ${ambiguous}؛ ISIN ناموجود در TSE: ${missingTseIsin}؛ InsCode ناموجود در MarketWatch: ${missingMarketInsCode}.`,
+      `برای جلوگیری از مقایسه نادرست، ISIN درگاه TSE مستقیماً با InsCode عددی TSETMC مقایسه نمی‌شود؛ مسیر GetInstrumentIdentity باید cIsin را به InsCode وصل کند.`,
+      candidates.length
+        ? `بررسی زنده هویت برای حداکثر ${Math.min(candidates.length, Math.max(0, maxSamples))} نمونه انجام می‌شود.`
+        : "نمونه‌ای با هر دو شناسه پیدا نشد؛ تطبیق هویت بین دو منبع فعلاً قابل انجام نیست.",
+    ],
+  };
+}
+
+export function verifyInstrumentIdentity(
+  candidate: InstrumentIdentityCandidate,
+  payload: unknown,
+): { status: "matched" | "symbol_mismatch" | "isin_mismatch" | "missing_symbol" | "missing_isin" | "invalid"; actualSymbol: string | null; actualIsin: string | null } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { status: "invalid", actualSymbol: null, actualIsin: null };
+  }
+  const root = payload as Record<string, unknown>;
+  const nested = root.instrumentIdentity ?? root.instrument ?? root;
+  if (!nested || typeof nested !== "object" || Array.isArray(nested)) {
+    return { status: "invalid", actualSymbol: null, actualIsin: null };
+  }
+  const item = nested as Record<string, unknown>;
+  const actualSymbol = identifierText(
+    item.lVal18 ?? item.lVal18AFC ?? item.instrumentName ?? item.symbol,
+  ) || null;
+  const actualIsin = identifierText(
+    item.cIsin ?? item.instrumentId ?? item.isin,
+  ).toUpperCase() || null;
+
+  if (!actualSymbol) return { status: "missing_symbol", actualSymbol, actualIsin };
+  if (normalizeTickerSymbol(actualSymbol) !== candidate.normalizedSymbol) {
+    return { status: "symbol_mismatch", actualSymbol, actualIsin };
+  }
+  if (!actualIsin) return { status: "missing_isin", actualSymbol, actualIsin };
+  if (actualIsin !== candidate.tseIsin.toUpperCase()) {
+    return { status: "isin_mismatch", actualSymbol, actualIsin };
+  }
+  return { status: "matched", actualSymbol, actualIsin };
+}
+
 function parseTehranTimestamp(dateInput: string | null, timeInput: string | null): number | null {
   if (!dateInput || !timeInput) return null;
   const date = dateInput.replace(/\D/g, "");
