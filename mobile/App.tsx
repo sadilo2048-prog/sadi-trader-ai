@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import {
   ActivityIndicator,
   SafeAreaView,
@@ -6,6 +7,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -20,6 +22,7 @@ type Probe = {
   payload_keys?: string[] | null;
   sample_records?: string[] | null;
   received_at?: string | null;
+  response_time_ms?: number | null;
   error?: string | null;
 };
 
@@ -37,6 +40,9 @@ const SOURCES = [
 ];
 
 async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
+  const startedAt = Date.now();
+  const receivedAt = () => new Date().toLocaleString("fa-IR");
+  const elapsed = () => Date.now() - startedAt;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -52,6 +58,8 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
         status: "http_error",
         http_status: response.status,
         content_type: contentType,
+        received_at: receivedAt(),
+        response_time_ms: elapsed(),
         error: `HTTP ${response.status}`,
       };
     }
@@ -63,6 +71,8 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
         http_status: response.status,
         content_type: contentType,
         record_count: 0,
+        received_at: receivedAt(),
+        response_time_ms: elapsed(),
       };
     }
     let payload: unknown;
@@ -74,6 +84,8 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
         status: "invalid_payload",
         http_status: response.status,
         content_type: contentType,
+        received_at: receivedAt(),
+        response_time_ms: elapsed(),
         error: "پاسخ JSON معتبر نیست",
       };
     }
@@ -110,11 +122,7 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
       status: isEmpty ? "empty" : "reachable",
       http_status: response.status,
       content_type: contentType,
-      record_count: Array.isArray(payload)
-        ? payload.length
-        : Array.isArray(nestedRows)
-          ? nestedRows.length
-          : keys?.length ?? null,
+      record_count: rows.length,
       payload_keys: keys,
       sample_records: sampleRows.map((row) => {
         try {
@@ -126,7 +134,8 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
           return String(row);
         }
       }),
-      received_at: new Date().toLocaleString("fa-IR"),
+      received_at: receivedAt(),
+      response_time_ms: elapsed(),
     };
   } catch (error) {
     const message =
@@ -135,7 +144,7 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
         : error instanceof Error
           ? error.message
           : "خطای ناشناخته شبکه";
-    return { ...item, status: "unavailable", error: message };
+    return { ...item, status: "unavailable", received_at: receivedAt(), response_time_ms: elapsed(), error: message };
   } finally {
     clearTimeout(timer);
   }
@@ -145,6 +154,8 @@ export default function App() {
   const [results, setResults] = useState<Probe[]>([]);
   const [loading, setLoading] = useState(false);
   const [testedAt, setTestedAt] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
 
   const runProbe = async () => {
     setLoading(true);
@@ -156,6 +167,36 @@ export default function App() {
   };
 
   const reachable = results.filter((item) => item.status === "reachable").length;
+
+  const copyDiagnosticReport = async () => {
+    const lines = [
+      "SADI TRADER AI - Diagnostic Report",
+      "App version: 0.1.0",
+      `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
+      `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
+      "",
+    ];
+    results.forEach((item, index) => {
+      lines.push(`${index + 1}. ${item.source}`);
+      lines.push(`Status: ${item.status}`);
+      lines.push(`HTTP: ${item.http_status ?? "N/A"}`);
+      lines.push(`Response time: ${item.response_time_ms ?? "N/A"} ms`);
+      lines.push(`Records: ${item.record_count ?? "N/A"}`);
+      lines.push(`Content-Type: ${item.content_type ?? "N/A"}`);
+      lines.push(`Received: ${item.received_at ?? "N/A"}`);
+      if (item.payload_keys?.length) lines.push(`Fields: ${item.payload_keys.join(", ")}`);
+      if (item.sample_records?.length) {
+        lines.push("Sample records (max 3):");
+        item.sample_records.forEach((record) => lines.push(record));
+      }
+      if (item.error) lines.push(`Error: ${item.error}`);
+      lines.push(`Endpoint: ${item.endpoint}`, "");
+    });
+    lines.push("User feedback:", feedback.trim() || "Not provided");
+    lines.push("", "Note: Network response does not prove market-data freshness or tradability. No orders are placed.");
+    await Clipboard.setStringAsync(lines.join("\n"));
+    setCopyStatus("گزارش کپی شد؛ آن را همین‌جا برای تحلیل ارسال کنید.");
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -227,33 +268,42 @@ export default function App() {
             {item.content_type ? (
               <Text style={styles.detail}>نوع پاسخ: {item.content_type}</Text>
             ) : null}
-            {item.received_at ? (
-              <Text style={styles.detail}>زمان دریافت: {item.received_at}</Text>
-            ) : null}
-            {item.payload_keys?.length ? (
-              <View style={styles.preview}>
-                <Text style={styles.previewTitle}>فیلدهای شناسایی‌شده</Text>
-                <Text style={styles.previewText}>{item.payload_keys.join(" · ")}</Text>
-              </View>
-            ) : null}
-            {item.sample_records?.length ? (
-              <View style={styles.preview}>
-                <Text style={styles.previewTitle}>پیش‌نمایش حداکثر ۳ رکورد واقعی</Text>
-                {item.sample_records.map((record, index) => (
-                  <Text key={`${item.endpoint}-${index}`} style={styles.rawText}>
-                    {record}
-                  </Text>
-                ))}
-              </View>
-            ) : item.status === "empty" ? (
-              <Text style={styles.error}>منبع پاسخ داده اما رکوردی برای نمایش ندارد.</Text>
-            ) : null}
+            <Text style={styles.detail}>زمان پاسخ: {item.response_time_ms ?? "—"} میلی‌ثانیه</Text>
             {item.error ? <Text style={styles.error}>{item.error}</Text> : null}
+            {item.status === "empty" ? (
+              <Text style={styles.error}>پاسخ دریافت شد اما داده‌ای در آن نبود.</Text>
+            ) : null}
           </View>
         ))}
 
+        <View style={styles.logger}>
+          <Text style={styles.loggerTitle}>گزارش‌گیر موقت آزمایش</Text>
+          <Text style={styles.loggerHint}>
+            جزئیات فنی و نمونه داده‌ها در گزارش کپی‌شده ذخیره می‌شوند؛ صفحه اصلی خلوت می‌ماند.
+          </Text>
+          <Text style={styles.feedbackLabel}>بازخورد یا اتفاقی که هنگام آزمایش دیدید</Text>
+          <TextInput
+            value={feedback}
+            onChangeText={setFeedback}
+            placeholder="مثلاً اتصال برقرار شد اما نام نمادها نمایش داده نشد..."
+            placeholderTextColor="#77736a"
+            multiline
+            textAlign="right"
+            style={styles.feedbackInput}
+          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            disabled={results.length === 0}
+            onPress={copyDiagnosticReport}
+            style={[styles.copyButton, results.length === 0 && styles.buttonDisabled]}
+          >
+            <Text style={styles.copyButtonText}>کپی گزارش اتصال و بازخورد</Text>
+          </TouchableOpacity>
+          {copyStatus ? <Text style={styles.copyStatus}>{copyStatus}</Text> : null}
+        </View>
+
         <Text style={styles.footer}>
-          نسخه آزمایشی ۰.۱ · نتایج این صفحه صرفاً برای سنجش دسترسی شبکه هستند.
+          نسخه آزمایشی ۰.۱ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -283,10 +333,14 @@ const styles = StyleSheet.create({
   good: { color: "#70c69a" },
   bad: { color: "#e28b79" },
   detail: { color: "#aaa69b", textAlign: "right", fontSize: 12 },
-  preview: { marginTop: 6, padding: 11, borderRadius: 10, backgroundColor: "#0d0d0d", borderWidth: 1, borderColor: "#393326", gap: 7 },
-  previewTitle: { color: "#e5c76c", textAlign: "right", fontWeight: "700", fontSize: 12 },
-  previewText: { color: "#bdb6a4", textAlign: "right", fontSize: 11, lineHeight: 19 },
-  rawText: { color: "#b9d6c5", textAlign: "left", fontSize: 10, lineHeight: 15, fontFamily: "monospace" },
+  logger: { backgroundColor: "#14130f", borderWidth: 1, borderColor: "#5a4a27", borderRadius: 15, padding: 14, gap: 10 },
+  loggerTitle: { color: "#e5c76c", fontWeight: "800", textAlign: "right", fontSize: 15 },
+  loggerHint: { color: "#aaa391", textAlign: "right", fontSize: 11, lineHeight: 18 },
+  feedbackLabel: { color: "#d7d0bd", textAlign: "right", fontSize: 12, fontWeight: "700" },
+  feedbackInput: { minHeight: 76, maxHeight: 130, borderWidth: 1, borderColor: "#49443a", borderRadius: 10, padding: 10, color: "#f0eadb", backgroundColor: "#0b0b0b", textAlignVertical: "top" },
+  copyButton: { backgroundColor: "#d4af37", borderRadius: 11, padding: 14, alignItems: "center" },
+  copyButtonText: { color: "#111", fontWeight: "800" },
+  copyStatus: { color: "#70c69a", textAlign: "center", fontSize: 12 },
   error: { color: "#e28b79", textAlign: "right", fontSize: 12 },
   footer: { color: "#77736a", textAlign: "center", fontSize: 11, lineHeight: 19, marginTop: 8 },
 });
