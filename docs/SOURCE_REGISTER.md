@@ -19,7 +19,7 @@ These are diagnostic endpoints, not yet approved production integrations. A succ
 ## Required next checks
 1. Run the GitHub Actions workflow manually.
 2. Save its JSON output and inspect actual response keys and timestamp fields.
-3. Capture the full-market-watch raw response and validate its actual schema on the user's phone.
+3. Capture the full-market-watch raw response and validate its actual schema on the user's phone. The observed response uses lva (short symbol), lvc (description), pDrCotVal (last traded price), pClosing (closing price), pf (first price), py (yesterday), pmn/pmx (low/high), and dEven/hEven (date/time candidates). Treat zero prices as unavailable; dEven=0 does not provide a date.
 4. Confirm which fields represent source trade date/time; never use local receive time as source time.
 5. Determine whether source timestamps permit a defensible live/delayed/stale classification.
 6. Probe from an Iranian network if GitHub-hosted runners are blocked or return 403.
