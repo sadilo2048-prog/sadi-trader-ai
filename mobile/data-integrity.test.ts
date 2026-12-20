@@ -47,18 +47,47 @@ assert(classifyMarketWatchInstrument("شرکت نمونه", "IRB3TR0000001") ===
 
 const identityCandidates = buildIdentityCandidates(
   [{ instrumentName: "فملی", instrumentId: "IRO1TEST0001" }],
-  [{ lva: "فملی", insCode: "123456789" }],
+  [{ lva: "فملی", insCode: "123456789", insID: "IRO1TEST0001" }],
   5,
 );
 assert(identityCandidates.candidates.length === 1, "ISIN and InsCode should produce a crosswalk candidate");
 const verifiedIdentity = verifyInstrumentIdentity(identityCandidates.candidates[0], {
-  instrumentIdentity: { cIsin: "IRO1TEST0001", lVal18: "فملی" },
+  instrumentIdentity: {
+    insCode: "123456789",
+    instrumentID: "IRO1TEST0001",
+    cIsin: "IRO1COMPANY0001",
+    lVal18: "FAMELI CO",
+    lVal18AFC: "فملی",
+  },
 });
-assert(verifiedIdentity.status === "matched", "identity should match only when both symbol and ISIN match");
-const wrongIdentity = verifyInstrumentIdentity(identityCandidates.candidates[0], {
-  instrumentIdentity: { cIsin: "IRO1OTHER0001", lVal18: "فملی" },
+assert(verifiedIdentity.status === "matched", "Persian ticker, InsCode and instrument ISIN should match");
+assert(verifiedIdentity.actualCompanyIsin === "IRO1COMPANY0001", "company ISIN should be retained separately");
+const wrongTickerField = verifyInstrumentIdentity(identityCandidates.candidates[0], {
+  instrumentIdentity: {
+    insCode: "123456789",
+    instrumentID: "IRO1TEST0001",
+    cIsin: "IRO1COMPANY0001",
+    lVal18: "FAMELI CO",
+  },
 });
-assert(wrongIdentity.status === "isin_mismatch", "wrong ISIN must not be accepted as a match");
+assert(wrongTickerField.status === "symbol_mismatch", "Latin lVal18 must not be mistaken for the Persian ticker");
+const wrongInstrumentId = verifyInstrumentIdentity(identityCandidates.candidates[0], {
+  instrumentIdentity: {
+    insCode: "123456789",
+    instrumentID: "IRO1OTHER0001",
+    cIsin: "IRO1COMPANY0001",
+    lVal18AFC: "فملی",
+  },
+});
+assert(wrongInstrumentId.status === "instrument_id_mismatch", "wrong instrumentID must not be accepted");
+const wrongInsCode = verifyInstrumentIdentity(identityCandidates.candidates[0], {
+  instrumentIdentity: {
+    insCode: "987654321",
+    instrumentID: "IRO1TEST0001",
+    lVal18AFC: "فملی",
+  },
+});
+assert(wrongInsCode.status === "inscode_mismatch", "a different returned InsCode must be rejected");
 
 const sourceMs = Date.UTC(2026, 11, 20, 19, 10, 0) - 210 * 60 * 1000;
 assert(assessSnapshotRecency("2026/12/20", "19:10:00", sourceMs + 60_000).status === "recent", "one-minute-old Tehran snapshot should be recent");
