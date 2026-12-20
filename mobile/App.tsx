@@ -445,7 +445,7 @@ async function probeIndexLastDay(
 }
 
 async function probeAuxiliaryTimeEndpoints(): Promise<string[]> {
-  const endpoints = [
+  const endpoints: Array<{ name: string; url: string; headers: Record<string, string> }> = [
     {
       name: "TSETMC StaticData/GetTime (ساعت سرور؛ متن خام)",
       url: "https://cdn.tsetmc.com/api/StaticData/GetTime",
