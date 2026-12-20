@@ -477,7 +477,7 @@ async function probeAuxiliaryTimeEndpoints(): Promise<string[]> {
         signal: controller.signal,
       });
       const body = await response.text();
-      const compactBody = body.trim().replace(/\\s+/g, " ").slice(0, 1200) || "(empty)";
+      const compactBody = body.trim().replace(/\s+/g, " ").slice(0, 1200) || "(empty)";
       return item.name + " | HTTP=" + response.status +
         " | ms=" + (Date.now() - startedAt) +
         " | receivedUTC=" + receivedAt +
