@@ -14,6 +14,8 @@ import {
   View,
 } from "react-native";
 
+const APP_VERSION = "0.1.8";
+
 type Probe = {
   source: string;
   endpoint: string;
@@ -442,6 +444,56 @@ async function probeIndexLastDay(
   }
 }
 
+async function probeAuxiliaryTimeEndpoints(): Promise<string[]> {
+  const endpoints = [
+    {
+      name: "TSETMC StaticData/GetTime (ساعت سرور؛ متن خام)",
+      url: "https://cdn.tsetmc.com/api/StaticData/GetTime",
+      headers: {
+        Accept: "text/plain, application/json, */*",
+        "User-Agent": "Mozilla/5.0",
+      },
+    },
+    {
+      name: "TSE TradingView/time (ساعت سرور؛ Unix خام)",
+      url: "https://webgw.tse.ir/InstrumentProvider/api/v1/TradingView/time",
+      headers: { Accept: "text/plain, application/json, */*" },
+    },
+    {
+      name: "TSE PublicData/MarketDate (وضعیت/برنامه بازار)",
+      url: "https://webgw.tse.ir/api/v1/PublicData/MarketDate/fa",
+      headers: { Accept: "application/json, text/plain, */*" },
+    },
+  ];
+  return Promise.all(endpoints.map(async (item) => {
+    const startedAt = Date.now();
+    const receivedAt = new Date().toISOString();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(item.url, {
+        method: "GET",
+        headers: item.headers,
+        signal: controller.signal,
+      });
+      const body = await response.text();
+      const compactBody = body.trim().replace(/\\s+/g, " ").slice(0, 1200) || "(empty)";
+      return item.name + " | HTTP=" + response.status +
+        " | ms=" + (Date.now() - startedAt) +
+        " | receivedUTC=" + receivedAt +
+        " | raw=" + compactBody;
+    } catch (error) {
+      const message = error instanceof Error && error.name === "AbortError"
+        ? "timeout"
+        : error instanceof Error ? error.message : "unknown error";
+      return item.name + " | unavailable | ms=" + (Date.now() - startedAt) +
+        " | receivedUTC=" + receivedAt + " | error=" + message;
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+}
+
 async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
   const startedAt = Date.now();
   const receivedAt = () => new Date().toLocaleString("fa-IR");
@@ -624,7 +676,15 @@ export default function App() {
     setLoading(true);
     setResults([]);
     const checked = await Promise.all(SOURCES.map(probeSource));
+    const auxiliaryTimeDiagnostics = await probeAuxiliaryTimeEndpoints();
     const tseProbe = checked.find((item) => item.endpoint.includes("MarketWatchCash"));
+    if (tseProbe) {
+      tseProbe.quality_notes = [
+        ...(tseProbe.quality_notes ?? []),
+        ...auxiliaryTimeDiagnostics,
+        "هشدار: این endpointها ساعت سرور یا وضعیت جلسه بازار را نشان می‌دهند؛ timestamp اختصاصی هر ردیف MarketWatch نیستند و به‌تنهایی تازگی قیمت نمادها را اثبات نمی‌کنند.",
+      ];
+    }
     const marketWatchProbe = checked.find((item) => item.endpoint.includes("GetMarketWatch"));
     if (tseProbe && marketWatchProbe) {
       const match = matchMarketSymbols(tseProbe.symbol_keys ?? [], marketWatchProbe.symbol_keys ?? []);
@@ -728,7 +788,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.8",
+      `App version: ${APP_VERSION}`,
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
@@ -912,7 +972,7 @@ export default function App() {
         </View>
 
         <Text style={styles.footer}>
-          نسخه آزمایشی ۰.۱.۶ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
+          نسخه آزمایشی {APP_VERSION} · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
         </Text>
       </ScrollView>
     </SafeAreaView>
