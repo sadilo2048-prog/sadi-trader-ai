@@ -153,8 +153,8 @@ function analyzeMarketWatchRows(rows: unknown[]) {
   const activityRows = named.filter((item) => item.hasActivity);
   const dEvenValues = [...new Set(rows
     .filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row))
-    .map((row) => String(row.dEven ?? "").replace(/\\D/g, ""))
-    .filter((value) => /^\\d{8}$/.test(value)))];
+    .map((row) => String(row.dEven ?? "").replace(/\D/g, ""))
+    .filter((value) => /^\d{8}$/.test(value)))];
 
   const notes = [
     `از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.`,
