@@ -121,10 +121,56 @@ function analyzeTseRows(rows: unknown[]) {
   return { validCount: valid.length, notes, samples, timestamp: null as string | null };
 }
 
+function classifyMarketWatchInstrument(description: string): string {
+  const value = description.toLowerCase();
+  if (/اختیار|اختيار|option|\bcall\b|\bput\b/.test(value)) return "اختیار معامله";
+  if (/صندوق|etf|درآمد ثابت|مختلط|سهامی|طلا/.test(value)) return "صندوق / ETF";
+  if (/اوراق|اخزا|اراد|مرابحه|صکوک|اسناد خزانه/.test(value)) return "اوراق بدهی";
+  return "سایر / نامشخص";
+}
+
+function inspectMarketWatchFields(rows: unknown[]): string[] {
+  const candidateFields = [
+    "zTotTran", "qTotTran5J", "qTotCap", "ztt", "qtj", "qtc", "vc", "yVal",
+    "pDrCotVal", "pClosing", "pf", "py", "pmn", "pmx", "pcl", "pdv", "pmo",
+  ];
+  const diagnostics = candidateFields.map((key) => {
+    let positive = 0;
+    let zero = 0;
+    let missing = 0;
+    let nonNumeric = 0;
+    const samples: string[] = [];
+    rows.forEach((row) => {
+      if (!row || typeof row !== "object" || Array.isArray(row)) {
+        missing += 1;
+        return;
+      }
+      const raw = (row as Record<string, unknown>)[key];
+      if (raw === null || raw === undefined || raw === "") {
+        missing += 1;
+        return;
+      }
+      const value = numericValue(raw);
+      if (value === null) {
+        nonNumeric += 1;
+        return;
+      }
+      if (value > 0) positive += 1;
+      else if (value === 0) zero += 1;
+      if (samples.length < 3) samples.push(String(raw));
+    });
+    return \`${key}: مثبت=${positive} | صفر=${zero} | خالی=${missing} | غیرعددی=${nonNumeric} | نمونه=${samples.join("، ") || "ندارد"}\`;
+  });
+  return [
+    ...inspectTemporalFields(rows),
+    "شمارش زیر فقط مشاهده خام فیلدهاست؛ معنای حجم/ارزش/تعداد معامله هنوز مستقل تأیید نشده است.",
+    ...diagnostics,
+  ];
+}
+
 function analyzeMarketWatchRows(rows: unknown[]) {
-  // Field names confirmed against the returned GetMarketWatch schema:
-  // lva = short symbol, lvc = instrument description,
-  // pDrCotVal = last traded price, pClosing = closing price.
+  // Only pDrCotVal and pClosing are treated as last/closing quote candidates.
+  // Other positive price fields remain reference/unknown values until validated.
   const inspected = rows.map((row) => {
     if (!row || typeof row !== "object" || Array.isArray(row)) return null;
     const item = row as Record<string, unknown>;
@@ -140,39 +186,47 @@ function analyzeMarketWatchRows(rows: unknown[]) {
     const hasAnyPrice = [last, close, first, yesterday, low, high].some(
       (value) => value !== null && value > 0,
     );
-    const hasActivity = ["zTotTran", "qTotTran5J", "qTotCap"].some((key) => {
-      const value = numericValue(item[key]);
-      return value !== null && value > 0;
-    });
-    return { symbol, description, last, close, first, yesterday, low, high, hasCurrentPrice, hasAnyPrice, hasActivity };
+    return {
+      symbol, description, category: classifyMarketWatchInstrument(description),
+      last, close, first, yesterday, low, high, hasCurrentPrice, hasAnyPrice,
+    };
   }).filter((item): item is NonNullable<typeof item> => item !== null);
 
   const named = inspected.filter((item) => item.symbol.length > 0);
   const currentQuotes = named.filter((item) => item.hasCurrentPrice);
   const anyPriceRows = named.filter((item) => item.hasAnyPrice);
-  const activityRows = named.filter((item) => item.hasActivity);
+  const categories = new Map<string, typeof named>();
+  named.forEach((item) => {
+    const group = categories.get(item.category) ?? [];
+    group.push(item);
+    categories.set(item.category, group);
+  });
+  const categoryNotes = [...categories.entries()].map(([category, items]) =>
+    \`${category}: ${items.length} ردیف؛ نمونه: ${items.slice(0, 2).map((item) => item.symbol).join("، ") || "ندارد"}\`,
+  );
   const dEvenValues = [...new Set(rows
     .filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row))
     .map((row) => String(row.dEven ?? "").replace(/\D/g, ""))
     .filter((value) => /^\d{8}$/.test(value)))];
 
   const notes = [
-    `از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.`,
-    `${currentQuotes.length} ردیف نماد، قیمت آخرین معامله یا پایانیِ مثبت دارند؛ صفر به‌عنوان قیمت معتبر شمرده نشده است.`,
-    `${anyPriceRows.length} ردیف دست‌کم یکی از فیلدهای قیمت مرجع (آخرین، پایانی، اولین، دیروز، کمینه یا بیشینه) را با مقدار مثبت دارند؛ ${activityRows.length} ردیف نیز حداقل یکی از فیلدهای فعالیت عددیِ مثبت دارند.`,
-    "طبق ساختار مشاهده‌شده، lva نماد و lvc شرح ابزار است؛ pDrCotVal آخرین معامله و pClosing قیمت پایانی است. فیلدهای کمکی مانند pdv و pmo بدون تأیید مستقل به‌عنوان آخرین معامله تفسیر نمی‌شوند.",
+    \`از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.\`,
+    \`طبقه‌بندی مقدماتی بر اساس متن شرح ابزار (lvc): ${categoryNotes.join("؛ ") || "دسته‌ای شناسایی نشد"}. این طبقه‌بندی قطعی نیست و گروه «سایر/نامشخص» نباید سهام عادی فرض شود.\`,
+    \`${currentQuotes.length} ردیف نماد، قیمت آخرین معامله یا پایانیِ مثبت دارند؛ pDrCotVal و pClosing جداگانه در گزارش فیلدها شمرده می‌شوند و صفر قیمت معتبر نیست.\`,
+    \`${anyPriceRows.length} ردیف یکی از قیمت‌های مرجع مثبت (آخرین، پایانی، اولین، دیروز، کمینه یا بیشینه) دارند؛ قیمت مرجع به‌جای آخرین معامله نمایش داده نمی‌شود.\`,
+    "فیلدهای احتمالی فعالیت در گزارش جداگانه فقط از نظر مقدار مثبت/صفر/خالی/غیرعددی شمرده می‌شوند؛ تا زمان تأیید schema، هیچ‌کدام حجم، ارزش یا تعداد معامله قطعی تلقی نمی‌شوند.",
+    "فیلدهای کمکی مانند pcl، pdv و pmo نیز فقط برای بررسی خام گزارش می‌شوند و به‌عنوان قیمت آخرین معامله یا پایانی تفسیر نمی‌شوند.",
     dEvenValues.length
-      ? `مقادیر معتبر تاریخ dEven در پاسخ: ${dEvenValues.slice(0, 5).join(", ")}؛ این تاریخ‌ها هنوز از نظر تازگی snapshot اعتبارسنجی نشده‌اند.`
-      : "در رکوردهای این پاسخ، dEven تاریخ معتبر YYYYMMDD ارائه نکرده است؛ hEven فقط به‌عنوان فیلد زمانی خام ثبت می‌شود و به‌تنهایی timestamp کامل نیست.",
+      ? \`مقادیر معتبر تاریخ dEven در پاسخ: ${dEvenValues.slice(0, 5).join(", ")}؛ تازگی snapshot هنوز اعتبارسنجی نشده است.\`
+      : "در رکوردهای این پاسخ، dEven تاریخ معتبر YYYYMMDD ارائه نکرده است؛ hEven فقط فیلد زمانی خام است و به‌تنهایی timestamp کامل نیست.",
     "این endpoint آزمایشی است؛ شمارش رکوردها به معنی کامل‌بودن بازار یا قابل‌معامله‌بودن همه نمادها نیست.",
   ];
 
-  const samples = (currentQuotes.length ? currentQuotes : named).slice(0, 3).map((item) =>
-    `${item.symbol} | شرح: ${item.description || "ناموجود"} | آخرین: ${item.last !== null && item.last > 0 ? item.last : "ناموجود"} | پایانی: ${item.close !== null && item.close > 0 ? item.close : "ناموجود"} | اولین: ${item.first !== null && item.first > 0 ? item.first : "ناموجود"} | دیروز: ${item.yesterday !== null && item.yesterday > 0 ? item.yesterday : "ناموجود"} | کمینه: ${item.low !== null && item.low > 0 ? item.low : "ناموجود"} | بیشینه: ${item.high !== null && item.high > 0 ? item.high : "ناموجود"}`,
+  const samples = (currentQuotes.length ? currentQuotes : named).slice(0, 8).map((item) =>
+    \`${item.category} | ${item.symbol} | شرح: ${item.description || "ناموجود"} | آخرین: ${item.last !== null && item.last > 0 ? item.last : "ناموجود"} | پایانی: ${item.close !== null && item.close > 0 ? item.close : "ناموجود"} | اولین مرجع: ${item.first !== null && item.first > 0 ? item.first : "ناموجود"} | دیروز: ${item.yesterday !== null && item.yesterday > 0 ? item.yesterday : "ناموجود"}\`,
   );
   return { validCount: currentQuotes.length, notes, samples, timestamp: null as string | null };
 }
-
 function analyzeIndexRows(rows: unknown[]) {
   const valid: Array<{ name: string; value: number | null; change: number | null; date: string | null; time: string | null }> = [];
   let missingDate = 0;
@@ -493,7 +547,7 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
       source_timestamp: quality.timestamp,
       quality_notes: quality.notes,
       normalized_samples: quality.samples,
-      field_diagnostics: inspectTemporalFields(rows),
+      field_diagnostics: item.endpoint.includes("GetMarketWatch") ? inspectMarketWatchFields(rows) : inspectTemporalFields(rows),
       payload_keys: keys,
       index_code: item.endpoint.includes("SelectedIndexes") && firstRecord?.insCode != null
         ? String(firstRecord.insCode)
@@ -598,7 +652,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.2",
+      "App version: 0.1.3",
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
@@ -778,7 +832,7 @@ export default function App() {
         </View>
 
         <Text style={styles.footer}>
-          نسخه آزمایشی ۰.۱.۱ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
+          نسخه آزمایشی ۰.۱.۳ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
         </Text>
       </ScrollView>
     </SafeAreaView>
