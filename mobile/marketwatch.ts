@@ -36,6 +36,16 @@ function numericValue(input: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function numericField(
+  item: Record<string, unknown>,
+  compact: string,
+  fallback?: string,
+): number | null {
+  const primary = numericValue(item[compact]);
+  if (primary !== null) return primary;
+  return fallback ? numericValue(item[fallback]) : null;
+}
+
 function positiveField(
   item: Record<string, unknown>,
   compact: string,
@@ -74,9 +84,9 @@ export function normalizeMarketWatchRows(rows: unknown[]): MarketWatchNormalized
     const yesterday = positiveField(item, "py");
     const low = positiveField(item, "pmn");
     const high = positiveField(item, "pmx");
-    const tradeCount = positiveField(item, "ztt", "zTotTran").value;
-    const volume = positiveField(item, "qtj", "qTotTran5J").value;
-    const turnover = positiveField(item, "qtc", "qTotCap").value;
+    const tradeCount = numericField(item, "ztt", "zTotTran");
+    const volume = numericField(item, "qtj", "qTotTran5J");
+    const turnover = numericField(item, "qtc", "qTotCap");
     const activityValues = [tradeCount, volume, turnover].filter((value): value is number => value !== null);
     const hasPositiveActivity = activityValues.some((value) => value > 0);
     const activityStatus = hasPositiveActivity
