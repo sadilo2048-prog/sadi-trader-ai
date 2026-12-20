@@ -1,7 +1,9 @@
 import {
   assessSnapshotRecency,
+  buildIdentityCandidates,
   classifyMarketWatchInstrument,
   compareTseMarketWatch,
+  verifyInstrumentIdentity,
 } from "./data-integrity";
 
 function assert(condition: boolean, message: string): void {
@@ -38,6 +40,25 @@ assert(diagnostics.some((line) => line.includes("تعداد معاملات") && 
 assert(classifyMarketWatchInstrument("شرکت سهامی نمونه") === "سایر / نامشخص", "generic corporate سهامی wording must not imply ETF");
 assert(classifyMarketWatchInstrument("صندوق سهامی نمونه") === "صندوق / ETF", "explicit fund wording should classify as ETF");
 assert(classifyMarketWatchInstrument("اختیار خرید نمونه") === "اختیار معامله", "options should be classified");
+assert(classifyMarketWatchInstrument("شرکت نمونه", "IRO10000000001") === "سهام عادی", "share ISIN prefix should override description");
+assert(classifyMarketWatchInstrument("شرکت نمونه", "IRT10000000001") === "صندوق / ETF", "fund ISIN prefix should classify as ETF");
+assert(classifyMarketWatchInstrument("شرکت نمونه", "IRO90000000001") === "اختیار معامله", "option ISIN prefix should classify options");
+assert(classifyMarketWatchInstrument("شرکت نمونه", "IRB3TR0000001") === "اوراق بدهی", "debt ISIN prefix should classify debt");
+
+const identityCandidates = buildIdentityCandidates(
+  [{ instrumentName: "فملی", instrumentId: "IRO1TEST0001" }],
+  [{ lva: "فملی", insCode: "123456789" }],
+  5,
+);
+assert(identityCandidates.candidates.length === 1, "ISIN and InsCode should produce a crosswalk candidate");
+const verifiedIdentity = verifyInstrumentIdentity(identityCandidates.candidates[0], {
+  instrumentIdentity: { cIsin: "IRO1TEST0001", lVal18: "فملی" },
+});
+assert(verifiedIdentity.status === "matched", "identity should match only when both symbol and ISIN match");
+const wrongIdentity = verifyInstrumentIdentity(identityCandidates.candidates[0], {
+  instrumentIdentity: { cIsin: "IRO1OTHER0001", lVal18: "فملی" },
+});
+assert(wrongIdentity.status === "isin_mismatch", "wrong ISIN must not be accepted as a match");
 
 const sourceMs = Date.UTC(2026, 11, 20, 19, 10, 0) - 210 * 60 * 1000;
 assert(assessSnapshotRecency("2026/12/20", "19:10:00", sourceMs + 60_000).status === "recent", "one-minute-old Tehran snapshot should be recent");
