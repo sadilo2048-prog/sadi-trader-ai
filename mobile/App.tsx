@@ -211,7 +211,11 @@ async function probeIndexHistory(indexCode: string): Promise<{
 }
 
 
-async function probeIndexLastDay(indexCode: string): Promise<{
+async function probeIndexLastDay(
+  indexCode: string,
+  referenceTime: string | null,
+  referenceValue: number | null,
+): Promise<{
   status: string;
   httpStatus: number | null;
   recordCount: number;
@@ -256,27 +260,54 @@ async function probeIndexLastDay(indexCode: string): Promise<{
         : objectPayload
           ? Object.values(objectPayload).find(Array.isArray) ?? []
           : [];
-    const first = rows.find((row) => row && typeof row === "object" && !Array.isArray(row)) as Record<string, unknown> | undefined;
-    if (!first) {
-      return { status: "empty", httpStatus: response.status, recordCount: rows.length, sourceDate: null, sourceTime: null, indexValue: null, error: "رکورد شاخص در پاسخ پیدا نشد" };
+    const datedRows = rows
+      .filter((row) => row && typeof row === "object" && !Array.isArray(row))
+      .map((row) => {
+        const item = row as Record<string, unknown>;
+        const date = String(item.dEven ?? "").replace(/\D/g, "");
+        const time = String(item.hEven ?? "").replace(/\D/g, "").padStart(6, "0");
+        const validDate = /^\d{8}$/.test(date) &&
+          Number(date.slice(4, 6)) >= 1 && Number(date.slice(4, 6)) <= 12 &&
+          Number(date.slice(6, 8)) >= 1 && Number(date.slice(6, 8)) <= 31;
+        const validTime = /^\d{6}$/.test(time) &&
+          Number(time.slice(0, 2)) <= 23 &&
+          Number(time.slice(2, 4)) <= 59 &&
+          Number(time.slice(4, 6)) <= 59;
+        return { item, date, time, validDate, validTime };
+      })
+      .filter((entry) => entry.validDate && entry.validTime)
+      .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+    const latest = datedRows[0];
+    if (!latest) {
+      return { status: "date_missing", httpStatus: response.status, recordCount: rows.length, sourceDate: null, sourceTime: null, indexValue: null, error: "هیچ رکوردی با تاریخ و ساعت معتبر در پاسخ شاخص روز پیدا نشد" };
     }
-    const rawDate = String(first.dEven ?? "").replace(/\D/g, "");
-    const dateOk = /^\d{8}$/.test(rawDate) &&
-      Number(rawDate.slice(4, 6)) >= 1 && Number(rawDate.slice(4, 6)) <= 12 &&
-      Number(rawDate.slice(6, 8)) >= 1 && Number(rawDate.slice(6, 8)) <= 31;
-    const rawTime = String(first.hEven ?? "").replace(/\D/g, "").padStart(6, "0");
-    const timeOk = /^\d{6}$/.test(rawTime) &&
-      Number(rawTime.slice(0, 2)) <= 23 &&
-      Number(rawTime.slice(2, 4)) <= 59 &&
-      Number(rawTime.slice(4, 6)) <= 59;
+    const indexValue = numericValue(latest.item.xDrNivJIdx004);
+    const timeNumber = Number(latest.time);
+    const referenceTimeNumber = referenceTime ? Number(referenceTime.replace(/\D/g, "").padStart(6, "0")) : NaN;
+    const toSeconds = (hhmmss: number) => Math.floor(hhmmss / 10000) * 3600 + Math.floor((hhmmss % 10000) / 100) * 60 + (hhmmss % 100);
+    const hasReference = Number.isFinite(referenceTimeNumber) && referenceValue !== null && indexValue !== null;
+    const timeLagSeconds = hasReference ? toSeconds(referenceTimeNumber) - toSeconds(timeNumber) : null;
+    const valueTolerance = referenceValue === null ? null : Math.max(1, Math.abs(referenceValue) * 0.0005);
+    const valueDifference = referenceValue === null || indexValue === null ? null : Math.abs(referenceValue - indexValue);
+    const timeMatches = hasReference && timeLagSeconds !== null && timeLagSeconds <= 300;
+    const valueMatches = hasReference && valueDifference !== null && valueTolerance !== null && valueDifference <= valueTolerance;
+    const verified = timeMatches && valueMatches;
+    let error: string | null = null;
+    if (!hasReference) {
+      error = "برای تأیید تازگی، مقدار و ساعت شاخص مرجع از فهرست شاخص‌ها در دسترس نبود";
+    } else if (!timeMatches) {
+      error = `رکورد روزانه از شاخص مرجع عقب‌تر است (اختلاف زمانی: ${timeLagSeconds} ثانیه)`;
+    } else if (!valueMatches) {
+      error = `مقدار شاخص روزانه با فهرست شاخص‌ها تطبیق ندارد (اختلاف: ${valueDifference})`;
+    }
     return {
-      status: dateOk ? "verified" : "date_missing",
+      status: verified ? "verified" : "stale_or_mismatched",
       httpStatus: response.status,
       recordCount: rows.length,
-      sourceDate: dateOk ? `${rawDate.slice(0, 4)}/${rawDate.slice(4, 6)}/${rawDate.slice(6, 8)}` : null,
-      sourceTime: timeOk ? `${rawTime.slice(0, 2)}:${rawTime.slice(2, 4)}:${rawTime.slice(4, 6)}` : null,
-      indexValue: numericValue(first.xDrNivJIdx004),
-      error: dateOk ? null : "فیلد dEven در پاسخ شاخص روز معتبر نیست",
+      sourceDate: `${latest.date.slice(0, 4)}/${latest.date.slice(4, 6)}/${latest.date.slice(6, 8)}`,
+      sourceTime: `${latest.time.slice(0, 2)}:${latest.time.slice(2, 4)}:${latest.time.slice(4, 6)}`,
+      indexValue,
+      error,
     };
   } catch (error) {
     const message =
@@ -426,7 +457,21 @@ export default function App() {
     const indexProbe = checked.find((item) => item.endpoint.includes("SelectedIndexes"));
     if (indexProbe?.index_code) {
       const dateCheck = await probeIndexHistory(indexProbe.index_code);
-      const liveCheck = await probeIndexLastDay(indexProbe.index_code);
+      let referenceTime: string | null = null;
+      let referenceValue: number | null = null;
+      try {
+        const referenceRow = indexProbe.sample_records?.[0]
+          ? JSON.parse(indexProbe.sample_records[0]) as Record<string, unknown>
+          : null;
+        if (referenceRow) {
+          referenceTime = String(referenceRow.hEven ?? "").replace(/\D/g, "").padStart(6, "0");
+          referenceValue = numericValue(referenceRow.xDrNivJIdx004);
+        }
+      } catch {
+        referenceTime = null;
+        referenceValue = null;
+      }
+      const liveCheck = await probeIndexLastDay(indexProbe.index_code, referenceTime, referenceValue);
       indexProbe.live_index_status = liveCheck.status;
       indexProbe.live_index_http_status = liveCheck.httpStatus;
       indexProbe.live_index_records = liveCheck.recordCount;
