@@ -24,6 +24,10 @@ type Probe = {
   received_at?: string | null;
   response_time_ms?: number | null;
   error?: string | null;
+  valid_record_count?: number | null;
+  source_timestamp?: string | null;
+  quality_notes?: string[] | null;
+  normalized_samples?: string[] | null;
 };
 
 const SOURCES = [
@@ -38,6 +42,86 @@ const SOURCES = [
       "https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/1",
   },
 ];
+
+// Convert the TSE API's plain numbers and nested { value, state } objects
+// into finite numbers without treating missing values as zero.
+function numericValue(input: unknown): number | null {
+  if (input === null || input === undefined) return null;
+  if (typeof input === "number") return Number.isFinite(input) ? input : null;
+  if (typeof input === "object" && !Array.isArray(input)) {
+    return numericValue((input as Record<string, unknown>).value);
+  }
+  if (typeof input !== "string") return null;
+  const normalized = input
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/[٬,\s]/g, "")
+    .replace(/٫/g, ".");
+  if (!normalized || normalized === "-" || normalized === "—") return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function analyzeTseRows(rows: unknown[]) {
+  const normalized = rows.map((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+    const item = row as Record<string, unknown>;
+    const name = String(item.instrumentName ?? item.companyNamePersian ?? "").trim();
+    const last = numericValue(item.lastPrice);
+    const close = numericValue(item.closingPrice);
+    const volume = numericValue(item.tradeVolume);
+    const value = numericValue(item.tradeValue);
+    const count = numericValue(item.tradeCount);
+    return { name, last, close, volume, value, count };
+  });
+  const valid = normalized.filter(
+    (item) => item !== null && item.name.length > 0 && (item.last !== null || item.close !== null),
+  );
+  const samples = valid.slice(0, 3).map((item) =>
+    `${item!.name} | آخرین: ${item!.last ?? "ناموجود"} | پایانی: ${item!.close ?? "ناموجود"} | حجم: ${item!.volume ?? "ناموجود"} | ارزش: ${item!.value ?? "ناموجود"} | معاملات: ${item!.count ?? "ناموجود"}`,
+  );
+  const notes = [
+    `از ${rows.length} رکورد، ${valid.length} رکورد نام نماد و حداقل یک قیمت عددی دارند.`,
+    "این پاسخ تاریخ/زمان معامله را در فیلدهای بررسی‌شده نشان نمی‌دهد؛ تازگی داده تأیید نشده است.",
+    "قیمت‌های تو در تو به مقدار عددی تبدیل شده‌اند؛ وضعیت اصلی فیلدها برای بررسی خام در نمونه JSON حفظ می‌شود.",
+  ];
+  return { validCount: valid.length, notes, samples, timestamp: null as string | null };
+}
+
+function analyzeIndexRows(rows: unknown[]) {
+  const valid: Array<{ name: string; value: number | null; change: number | null; date: string | null; time: string | null }> = [];
+  let missingDate = 0;
+  rows.forEach((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return;
+    const item = row as Record<string, unknown>;
+    const rawDate = String(item.dEven ?? "").replace(/\D/g, "");
+    const dateOk = /^\d{8}$/.test(rawDate) && Number(rawDate.slice(4, 6)) >= 1 && Number(rawDate.slice(4, 6)) <= 12 && Number(rawDate.slice(6, 8)) >= 1 && Number(rawDate.slice(6, 8)) <= 31;
+    const rawTime = String(item.hEven ?? "").replace(/\D/g, "").padStart(6, "0");
+    const timeOk = /^\d{6}$/.test(rawTime) && Number(rawTime.slice(0, 2)) <= 23 && Number(rawTime.slice(2, 4)) <= 59 && Number(rawTime.slice(4, 6)) <= 59;
+    if (!dateOk) missingDate += 1;
+    valid.push({
+      name: String(item.lVal30 ?? item.insCode ?? "شاخص"),
+      value: numericValue(item.xDrNivJIdx004),
+      change: numericValue(item.xVarIdxJRfV),
+      date: dateOk ? `${rawDate.slice(0, 4)}/${rawDate.slice(4, 6)}/${rawDate.slice(6, 8)}` : null,
+      time: timeOk ? `${rawTime.slice(0, 2)}:${rawTime.slice(2, 4)}:${rawTime.slice(4, 6)}` : null,
+    });
+  });
+  const samples = valid.slice(0, 7).map((item) =>
+    `${item.name} | مقدار: ${item.value ?? "ناموجود"} | تغییر: ${item.change ?? "ناموجود"}٪ | تاریخ: ${item.date ?? "ناموجود"} | ساعت: ${item.time ?? "ناموجود"}`,
+  );
+  const notes = [
+    `${valid.length} ردیف شاخص بررسی شد؛ این منبع، فهرست شاخص‌هاست و جایگزین فهرست نمادها نیست.`,
+    missingDate > 0 ? `برای ${missingDate} ردیف، تاریخ dEven ناموجود یا نامعتبر است؛ در گزارش ارسالی مقدار صفر دیده شد.` : "فیلد تاریخ از نظر قالب قابل خواندن است؛ زنده‌بودن آن هنوز اثبات نشده است.",
+    "فیلد last به‌تنهایی به‌عنوان نشانگر تازگی تفسیر نشده است؛ معنای آن بدون مستندات قطعی فرض نمی‌شود.",
+  ];
+  return {
+    validCount: valid.filter((item) => item.value !== null).length,
+    notes,
+    samples,
+    timestamp: valid.find((item) => item.date)?.date ?? null,
+  };
+}
 
 async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
   const startedAt = Date.now();
@@ -103,6 +187,9 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
         : objectPayload
           ? [objectPayload]
           : [];
+    const quality = item.endpoint.includes("MarketWatchCash")
+      ? analyzeTseRows(rows)
+      : analyzeIndexRows(rows);
     const sampleRows = rows.slice(0, 3);
     const firstRecord = sampleRows.find(
       (row) => row && typeof row === "object" && !Array.isArray(row),
@@ -123,6 +210,10 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
       http_status: response.status,
       content_type: contentType,
       record_count: rows.length,
+      valid_record_count: quality.validCount,
+      source_timestamp: quality.timestamp,
+      quality_notes: quality.notes,
+      normalized_samples: quality.samples,
       payload_keys: keys,
       sample_records: sampleRows.map((row) => {
         try {
@@ -182,6 +273,13 @@ export default function App() {
       lines.push(`HTTP: ${item.http_status ?? "N/A"}`);
       lines.push(`Response time: ${item.response_time_ms ?? "N/A"} ms`);
       lines.push(`Records: ${item.record_count ?? "N/A"}`);
+      lines.push(`Valid normalized records: ${item.valid_record_count ?? "N/A"}`);
+      lines.push(`Source date: ${item.source_timestamp ?? "Not provided / not validated"}`);
+      item.quality_notes?.forEach((note) => lines.push(`Data quality: ${note}`));
+      if (item.normalized_samples?.length) {
+        lines.push("Normalized preview:");
+        item.normalized_samples.forEach((sample) => lines.push(sample));
+      }
       lines.push(`Content-Type: ${item.content_type ?? "N/A"}`);
       lines.push(`Received: ${item.received_at ?? "N/A"}`);
       if (item.payload_keys?.length) lines.push(`Fields: ${item.payload_keys.join(", ")}`);
@@ -192,7 +290,17 @@ export default function App() {
       if (item.error) lines.push(`Error: ${item.error}`);
       lines.push(`Endpoint: ${item.endpoint}`, "");
     });
-    lines.push("User feedback:", feedback.trim() || "Not provided");
+    const userNote = feedback.trim();
+    const looksLikePastedReport =
+      userNote.startsWith("SADI TRADER AI - Diagnostic Report") ||
+      userNote.includes("Diagnostic Report") ||
+      userNote.includes("Summary:") && userNote.includes("Endpoint:");
+    lines.push(
+      "User feedback:",
+      looksLikePastedReport
+        ? "A full diagnostic report was pasted into this field; duplicate report text omitted."
+        : userNote || "Not provided",
+    );
     lines.push("", "Note: Network response does not prove market-data freshness or tradability. No orders are placed.");
     await Clipboard.setStringAsync(lines.join("\n"));
     setCopyStatus("گزارش کپی شد؛ آن را همین‌جا برای تحلیل ارسال کنید.");
@@ -265,6 +373,11 @@ export default function App() {
             </View>
             <Text style={styles.detail}>HTTP: {item.http_status ?? "—"}</Text>
             <Text style={styles.detail}>تعداد رکورد: {item.record_count ?? "—"}</Text>
+            <Text style={styles.detail}>رکوردهای نرمال‌شده و معتبر: {item.valid_record_count ?? "در دسترس نیست"}</Text>
+            <Text style={styles.detail}>تاریخ منبع: {item.source_timestamp ?? "ناموجود / تأییدنشده"}</Text>
+            {item.quality_notes?.map((note, index) => (
+              <Text key={index} style={styles.detail}>{note}</Text>
+            ))}
             {item.content_type ? (
               <Text style={styles.detail}>نوع پاسخ: {item.content_type}</Text>
             ) : null}
