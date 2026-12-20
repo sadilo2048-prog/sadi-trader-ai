@@ -62,6 +62,22 @@ const verifiedIdentity = verifyInstrumentIdentity(identityCandidates.candidates[
 });
 assert(verifiedIdentity.status === "matched", "Persian ticker, InsCode and instrument ISIN should match");
 assert(verifiedIdentity.actualCompanyIsin === "IRO1COMPANY0001", "company ISIN should be retained separately");
+const zeroInsCodeEcho = verifyInstrumentIdentity(identityCandidates.candidates[0], {
+  instrumentIdentity: {
+    insCode: 0,
+    instrumentID: "IRO1TEST0001",
+    cIsin: "IRO1COMPANY0001",
+    lVal18AFC: "فملی",
+  },
+});
+assert(
+  zeroInsCodeEcho.status === "matched_without_inscode_echo",
+  "zero InsCode echo should not override matching Persian ticker and instrument ISIN",
+);
+assert(
+  zeroInsCodeEcho.actualInsCode === "0",
+  "raw zero InsCode echo should remain visible for diagnostics",
+);
 const wrongTickerField = verifyInstrumentIdentity(identityCandidates.candidates[0], {
   instrumentIdentity: {
     insCode: "123456789",
