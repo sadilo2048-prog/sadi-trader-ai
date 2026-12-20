@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { matchMarketSymbols, normalizeMarketWatchRows } from "./marketwatch";
-import { assessSnapshotRecency, classifyMarketWatchInstrument, compareTseMarketWatch } from "./data-integrity";
+import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
 import {
   ActivityIndicator,
   SafeAreaView,
@@ -33,6 +33,7 @@ type Probe = {
   field_diagnostics?: string[] | null;
   symbol_keys?: string[] | null;
   symbol_match_diagnostics?: string[] | null;
+  identity_diagnostics?: string[] | null;
   index_code?: string | null;
   date_check_status?: string | null;
   date_check_http_status?: number | null;
@@ -171,7 +172,7 @@ function inspectMarketWatchFields(rows: unknown[]): string[] {
 function analyzeMarketWatchRows(rows: unknown[]) {
   const inspected = normalizeMarketWatchRows(rows).map((item) => ({
     ...item,
-    category: classifyMarketWatchInstrument(item.description),
+    category: classifyMarketWatchInstrument(item.description, item.isin),
   }));
   const named = inspected.filter((item) => item.symbol.length > 0);
   const withCurrentPrice = named.filter((item) => item.hasCurrentPrice);
@@ -188,6 +189,7 @@ function analyzeMarketWatchRows(rows: unknown[]) {
   const categoryNotes = [...categories.entries()].map(([category, items]) =>
     `${category}: ${items.length} ردیف؛ نمونه: ${items.slice(0, 2).map((item) => item.symbol).join("، ") || "ندارد"}`,
   );
+  const isinClassified = named.filter((item) => /^(IRO[15]|IRT1|IRO9|IRS4|IROF|IRB3TR)/i.test(item.isin ?? "")).length;
   const dEvenValues = [...new Set(rows
     .filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row))
     .map((row) => String(row.dEven ?? "").replace(/\D/g, ""))
@@ -195,7 +197,7 @@ function analyzeMarketWatchRows(rows: unknown[]) {
 
   const notes = [
     `از ${rows.length} ردیف، ${named.length} ردیف دارای نماد قابل‌خواندن در فیلد lva هستند.`,
-    `طبقه‌بندی مقدماتی بر اساس متن شرح ابزار (lvc): ${categoryNotes.join("؛ ") || "دسته‌ای شناسایی نشد"}. این طبقه‌بندی قطعی نیست و گروه «سایر/نامشخص» نباید سهام عادی فرض شود.`,
+    `طبقه‌بندی: ${categoryNotes.join("؛ ") || "دسته‌ای شناسایی نشد"}. تعداد ${isinClassified} ردیف دارای پیشوند ISIN قابل‌شناسایی‌اند؛ بقیه فقط بر اساس متن شرح ابزار (lvc) به‌صورت مقدماتی دسته‌بندی شده‌اند. گروه «سایر/نامشخص» هرگز سهام عادی فرض نمی‌شود.`,
     `${withCurrentPrice.length} ردیف نماد دارای آخرین قیمت یا پایانی مثبت هستند؛ اولویت با pdv و pcl است و pDrCotVal/pClosing فقط جایگزین پشتیبان‌اند.`,
     `${withAnyPrice.length} ردیف دارای حداقل یک قیمت مثبت از آخرین، پایانی، اولین، روز قبل، کمینه یا بیشینه هستند؛ قیمت مرجع به‌جای آخرین معامله نمایش داده نمی‌شود.`,
     `${withPositiveActivity.length} ردیف دارای فعالیت مثبت بر اساس نگاشت نامزد ztt/qtj/qtc هستند؛ این شاخص هنوز از منبع رسمی مستقل تأیید نشده است.`,
@@ -572,6 +574,45 @@ async function probeSource(item: (typeof SOURCES)[number]): Promise<Probe> {
   }
 }
 
+
+async function probeInstrumentIdentity(
+  candidate: ReturnType<typeof buildIdentityCandidates>["candidates"][number],
+): Promise<string> {
+  const endpoint = `https://cdn.tsetmc.com/api/Instrument/GetInstrumentIdentity/${encodeURIComponent(candidate.marketInsCode)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json, text/plain, */*",
+        "User-Agent": "Mozilla/5.0",
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | HTTP ${response.status}؛ هویت تأیید نشد.`;
+    const body = await response.text();
+    if (!body.trim()) return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | پاسخ هویت خالی بود.`;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | پاسخ هویت JSON معتبر نبود.`;
+    }
+    const result = verifyInstrumentIdentity(candidate, payload);
+    return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | وضعیت=${result.status} | نماد پاسخ=${result.actualSymbol ?? "ناموجود"} | ISIN پاسخ=${result.actualIsin ?? "ناموجود"} | ISIN درگاه TSE=${candidate.tseIsin}`;
+  } catch (error) {
+    const message = error instanceof Error && error.name === "AbortError"
+      ? "مهلت پاسخ هویت تمام شد"
+      : error instanceof Error
+        ? error.message
+        : "خطای ناشناخته";
+    return `${candidate.symbol} | InsCode=${candidate.marketInsCode} | ${message}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default function App() {
   const [results, setResults] = useState<Probe[]>([]);
   const [loading, setLoading] = useState(false);
@@ -589,9 +630,21 @@ export default function App() {
       const match = matchMarketSymbols(tseProbe.symbol_keys ?? [], marketWatchProbe.symbol_keys ?? []);
       marketWatchProbe.symbol_match_diagnostics = match.notes;
       const parity = compareTseMarketWatch(tseProbe.comparison_rows ?? [], marketWatchProbe.comparison_rows ?? []);
+      const identityCheck = buildIdentityCandidates(
+        tseProbe.comparison_rows ?? [],
+        marketWatchProbe.comparison_rows ?? [],
+        5,
+      );
+      const identityResults = await Promise.all(identityCheck.candidates.map(probeInstrumentIdentity));
+      marketWatchProbe.identity_diagnostics = [
+        ...identityCheck.notes,
+        ...identityResults,
+      ];
       marketWatchProbe.quality_notes = [
         ...(marketWatchProbe.quality_notes ?? []),
         ...match.notes,
+        ...identityCheck.notes,
+        ...identityResults,
         "مقایسه بین‌منبعی فیلدها:",
         ...parity,
       ];
@@ -675,7 +728,7 @@ export default function App() {
   const copyDiagnosticReport = async () => {
     const lines = [
       "SADI TRADER AI - Diagnostic Report",
-      "App version: 0.1.5",
+      "App version: 0.1.6",
       `Test time: ${testedAt || "هنوز آزمایشی اجرا نشده"}`,
       `Summary: ${reachable} of ${results.length} sources returned non-empty valid JSON`,
       "",
@@ -706,6 +759,7 @@ export default function App() {
       item.quality_notes?.forEach((note) => lines.push(`Data quality: ${note}`));
       item.field_diagnostics?.forEach((field) => lines.push(`Raw field diagnostics: ${field}`));
       item.symbol_match_diagnostics?.forEach((line) => lines.push(`TSE / MarketWatch symbol match: ${line}`));
+      item.identity_diagnostics?.forEach((line) => lines.push(`Instrument identity: ${line}`));
       if (item.normalized_samples?.length) {
         lines.push("Normalized preview:");
         item.normalized_samples.forEach((sample) => lines.push(sample));
@@ -858,7 +912,7 @@ export default function App() {
         </View>
 
         <Text style={styles.footer}>
-          نسخه آزمایشی ۰.۱.۴ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
+          نسخه آزمایشی ۰.۱.۶ · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
         </Text>
       </ScrollView>
     </SafeAreaView>
