@@ -323,3 +323,84 @@ export function assessSnapshotRecency(
     ageSeconds,
   };
 }
+
+
+export type SamplingTimestampSourceEvidence = {
+  symbol_observations: number;
+  candidate_unverified: number;
+  missing: number;
+  invalid: number;
+  distinct_candidate_values: number;
+  symbols_with_advancing_candidate: number;
+  per_round: Array<{ round: number; observed: number; candidate_unverified: number; missing: number; invalid: number }>;
+};
+
+export function summarizeSamplingTimestampEvidence(snapshots: unknown[]): {
+  rounds: number;
+  sources: { TSE: SamplingTimestampSourceEvidence; TSETMC: SamplingTimestampSourceEvidence };
+} {
+  const createSource = (): SamplingTimestampSourceEvidence => ({
+    symbol_observations: 0,
+    candidate_unverified: 0,
+    missing: 0,
+    invalid: 0,
+    distinct_candidate_values: 0,
+    symbols_with_advancing_candidate: 0,
+    per_round: [],
+  });
+  const sources = { TSE: createSource(), TSETMC: createSource() };
+  const valuesBySourceAndSymbol: Record<"TSE" | "TSETMC", Map<string, Set<string>>> = {
+    TSE: new Map(),
+    TSETMC: new Map(),
+  };
+
+  snapshots.forEach((snapshotValue, index) => {
+    const snapshot = snapshotValue && typeof snapshotValue === "object" && !Array.isArray(snapshotValue)
+      ? snapshotValue as Record<string, unknown>
+      : {};
+    const symbols = Array.isArray(snapshot.symbols) ? snapshot.symbols : [];
+    (["TSE", "TSETMC"] as const).forEach((source) => {
+      const summary = { round: Number(snapshot.round) || index + 1, observed: 0, candidate_unverified: 0, missing: 0, invalid: 0 };
+      symbols.forEach((symbolValue) => {
+        if (!symbolValue || typeof symbolValue !== "object" || Array.isArray(symbolValue)) return;
+        const symbol = symbolValue as Record<string, unknown>;
+        const normalizedSymbol = String(symbol.normalized_symbol ?? "");
+        const sourceData = symbol[source.toLowerCase()] as Record<string, unknown> | null;
+        if (!sourceData) return;
+        summary.observed += 1;
+        const timestamp = sourceData.source_timestamp as Record<string, unknown> | undefined;
+        const status = String(timestamp?.status ?? "not_provided");
+        const value = typeof timestamp?.value === "string" ? timestamp.value : "";
+        const evidence = sources[source];
+        evidence.symbol_observations += 1;
+        if (status === "candidate_unverified" && value) {
+          summary.candidate_unverified += 1;
+          evidence.candidate_unverified += 1;
+          if (normalizedSymbol) {
+            const symbolValues = valuesBySourceAndSymbol[source].get(normalizedSymbol) ?? new Set<string>();
+            symbolValues.add(value);
+            valuesBySourceAndSymbol[source].set(normalizedSymbol, symbolValues);
+          }
+        } else if (status === "invalid_or_missing" || (status === "candidate_unverified" && !value)) {
+          summary.invalid += 1;
+          evidence.invalid += 1;
+        } else {
+          summary.missing += 1;
+          evidence.missing += 1;
+        }
+      });
+      sources[source].per_round.push(summary);
+    });
+  });
+
+  (["TSE", "TSETMC"] as const).forEach((source) => {
+    const evidence = sources[source];
+    evidence.distinct_candidate_values = new Set(
+      [...valuesBySourceAndSymbol[source].values()].flatMap((values) => [...values]),
+    ).size;
+    evidence.symbols_with_advancing_candidate = [...valuesBySourceAndSymbol[source].values()]
+      .filter((values) => values.size > 1).length;
+  });
+
+  return { rounds: snapshots.length, sources };
+}
