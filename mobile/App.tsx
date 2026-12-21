@@ -941,7 +941,7 @@ export default function App() {
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [symbolsLoadError, setSymbolsLoadError] = useState("");
-  const [symbolsLoadAttempted, setSymbolsLoadAttempted] = useState(false);
+  const [symbolsReloadKey, setSymbolsReloadKey] = useState(0);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>([]);
@@ -950,10 +950,9 @@ export default function App() {
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
 
   useEffect(() => {
-    if (activeTab !== "symbols" || marketRows.length > 0 || symbolsLoading || symbolsLoadAttempted) return;
+    if (activeTab !== "symbols" || marketRows.length > 0) return;
     let cancelled = false;
     setSymbolsLoading(true);
-    setSymbolsLoadAttempted(true);
     setSymbolsLoadError("");
     probeSource(SOURCES[2]).then((result) => {
       if (cancelled) return;
@@ -970,7 +969,7 @@ export default function App() {
       if (!cancelled) setSymbolsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [activeTab, marketRows.length, symbolsLoading, symbolsLoadAttempted]);
+  }, [activeTab, marketRows.length, symbolsReloadKey]);
 
   useEffect(() => {
     let mounted = true;
@@ -1655,8 +1654,8 @@ export default function App() {
                   disabled={symbolsLoading}
                   onPress={() => {
                     setMarketRows([]);
-                    setSymbolsLoadAttempted(false);
                     setSymbolsLoadError("");
+                    setSymbolsReloadKey((current) => current + 1);
                   }}
                   style={[styles.secondaryButton, symbolsLoading && styles.buttonDisabled]}
                 >
@@ -1669,7 +1668,7 @@ export default function App() {
                     ) : (
                       <Text style={styles.emptyText}>{symbolsLoadError || "برای دریافت خودکار فهرست، کمی صبر کنید یا دوباره تلاش کنید."}</Text>
                     )}
-                    <TouchableOpacity accessibilityRole="button" disabled={symbolsLoading} onPress={() => { setSymbolsLoadAttempted(false); setSymbolsLoadError(""); }} style={styles.button}>
+                    <TouchableOpacity accessibilityRole="button" disabled={symbolsLoading} onPress={() => { setSymbolsLoadError(""); setSymbolsReloadKey((current) => current + 1); }} style={styles.button}>
                       <Text style={styles.buttonText}>تلاش دوباره برای دریافت نمادها</Text>
                     </TouchableOpacity>
                     <TouchableOpacity accessibilityRole="button" onPress={() => setActiveTab("diagnostics")} style={styles.secondaryButton}>
