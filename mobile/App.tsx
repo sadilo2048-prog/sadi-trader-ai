@@ -4,6 +4,8 @@ import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { calculateSymbolChange } from "./symbol-detail";
+import { BUILD_INFO } from "./build-info.generated";
+import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
 import {
@@ -18,7 +20,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.4.0";
+const APP_VERSION = "0.5.0";
 
 type Probe = {
   source: string;
@@ -938,7 +940,9 @@ export default function App() {
   const [samplingStatus, setSamplingStatus] = useState("");
   const [samplingReport, setSamplingReport] = useState("");
   const [samplingSummary, setSamplingSummary] = useState("");
-  const [activeTab, setActiveTab] = useState<"dashboard" | "watchlist" | "symbols" | "diagnostics">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "watchlist" | "symbols" | "diagnostics" | "version">("dashboard");
+  const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
+  const [versionReportStatus, setVersionReportStatus] = useState("");
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
@@ -1407,6 +1411,14 @@ export default function App() {
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === "version" }}
+            onPress={() => setActiveTab("version")}
+            style={[styles.tab, activeTab === "version" && styles.activeTab]}
+          >
+            <Text style={[styles.tabText, activeTab === "version" && styles.activeTabText]}>نسخه</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
             accessibilityState={{ selected: activeTab === "diagnostics" }}
             onPress={() => setActiveTab("diagnostics")}
             style={[styles.tab, activeTab === "diagnostics" && styles.activeTab]}
@@ -1643,6 +1655,82 @@ export default function App() {
                 )}
               </>
             )}
+          </View>
+        ) : activeTab === "version" ? (
+          <View style={styles.screen}>
+            <Text style={styles.eyebrow}>BUILD IDENTITY / RELEASE VERIFICATION</Text>
+            <Text style={styles.sectionTitle}>گزارش نسخه و تأیید تغییرات</Text>
+            <View style={styles.dashboardHero}>
+              <Text style={styles.dashboardHeroLabel}>نسخه نصب‌شده در این برنامه</Text>
+              <Text style={styles.dashboardHeroValue}>{APP_VERSION}</Text>
+              <Text style={styles.dashboardHeroHint}>Android versionCode: {BUILD_INFO.versionCode}</Text>
+              <Text style={styles.dashboardHeroHint}>شاخه: {BUILD_INFO.branch}</Text>
+              <Text style={styles.dashboardHeroHint}>Commit: {BUILD_INFO.commit}</Text>
+              <Text style={styles.dashboardHeroHint}>Build run: {BUILD_INFO.runId} · تلاش: {BUILD_INFO.runAttempt}</Text>
+              <Text style={styles.dashboardHeroHint}>زمان ساخت (UTC): {BUILD_INFO.builtAt}</Text>
+            </View>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>تغییرات ثبت‌شده در این نسخه</Text>
+              {BUILD_INFO.features.map((feature) => (
+                <View key={feature} style={styles.symbolMetricRow}>
+                  <Text style={styles.symbolMetricLabel}>{feature}</Text>
+                  <Text style={styles.good}>•</Text>
+                </View>
+              ))}
+            </View>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>نتیجه کنترل‌های زمان تولید APK</Text>
+              <Text style={[styles.status, BUILD_INFO.ciChecks === "passed" ? styles.good : styles.bad]}>
+                {BUILD_INFO.ciChecks === "passed" ? "TypeScript و آزمون‌های ماژول پیش از بسته‌بندی موفق بوده‌اند" : "تأیید CI در اطلاعات این ساخت ثبت نشده است"}
+              </Text>
+              <Text style={styles.detail}>این نتیجه فقط وقتی معتبر است که شناسه Build بالا با اجرای GitHub Actions همین APK مطابقت داشته باشد.</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => {
+                const checks = runVersionSelfChecks(APP_VERSION, BUILD_INFO);
+                setVersionChecks(checks);
+                setVersionReportStatus(checks.every((item) => item.status === "passed") ? "تمام کنترل‌های داخلی موفق شدند." : "حداقل یک کنترل داخلی ناموفق بود؛ گزارش را بررسی کنید.");
+              }}
+              style={styles.button}
+            >
+              <Text style={styles.buttonText}>اجرای کنترل داخلی همین نسخه</Text>
+            </TouchableOpacity>
+            {versionChecks ? (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>نتیجه کنترل داخلی روی گوشی</Text>
+                {versionChecks.map((item) => (
+                  <View key={item.id} style={styles.symbolMetricRow}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={styles.symbolMetricLabel}>{item.title}</Text>
+                      <Text style={styles.watchlistMeta}>{item.details}</Text>
+                    </View>
+                    <Text style={[styles.status, item.status === "passed" ? styles.good : styles.bad]}>{item.status === "passed" ? "موفق" : "ناموفق"}</Text>
+                  </View>
+                ))}
+                <Text style={styles.detail}>{versionReportStatus}</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={async () => {
+                    await Clipboard.setStringAsync(formatVersionReport(APP_VERSION, BUILD_INFO, versionChecks));
+                    setVersionReportStatus("گزارش نسخه کپی شد؛ می‌توانید آن را برای بررسی ارسال کنید.");
+                  }}
+                  style={styles.copyButton}
+                >
+                  <Text style={styles.copyButtonText}>کپی گزارش کامل نسخه</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.notice}>
+                <Text style={styles.noticeTitle}>آزمون گوشی هنوز اجرا نشده است</Text>
+                <Text style={styles.noticeText}>برای دیدن نتیجه واقعی، دکمه «اجرای کنترل داخلی همین نسخه» را بزنید. موفقیت CI جای آزمایش روی گوشی را نمی‌گیرد.</Text>
+              </View>
+            )}
+            <View style={styles.notice}>
+              <Text style={styles.noticeTitle}>موارد نیازمند تأیید انسانی</Text>
+              <Text style={styles.noticeText}>باز شدن صفحه نمادها، جست‌وجو، بازگشت از جزئیات و افزودن نماد به واچ‌لیست باید پس از نصب APK روی گوشی نیز بررسی شوند. این موارد تا دریافت گزارش کاربر «تأییدنشده» هستند.</Text>
+            </View>
+            <Text style={styles.footer}>این گزارش هویت ساخت و کنترل‌های نرم‌افزاری را نشان می‌دهد؛ به‌تنهایی تضمین نمی‌کند همه رفتارهای رابط کاربری روی همه گوشی‌ها درست باشند.</Text>
           </View>
         ) : (
           <>
