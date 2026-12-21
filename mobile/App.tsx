@@ -1678,7 +1678,7 @@ export default function App() {
                 ) : (
                   <>
                     <Text style={styles.detail}>{marketRows.length} ردیف از دیده‌بان TSETMC · تازگی همه نمادها نامشخص</Text>
-                    {marketRows.filter((row) => row.symbol && (!symbolQuery.trim() || normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery)) || normalizeTickerSymbol(row.description).includes(normalizeTickerSymbol(symbolQuery)))).slice(0, 150).map((row, index) => (
+                    {marketRows.filter((row) => row.symbol && (!symbolQuery.trim() || normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery)))).slice(0, 150).map((row, index) => (
                       <TouchableOpacity key={`${row.normalizedSymbol}-${index}`} accessibilityRole="button" onPress={() => setSelectedSymbol(row)} style={styles.symbolListRow}>
                         <View style={styles.symbolListPriceBlock}>
                           <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
