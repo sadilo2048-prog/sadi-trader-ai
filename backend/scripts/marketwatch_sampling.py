@@ -168,11 +168,22 @@ async def run() -> dict[str, Any]:
         )
         symbols = select_symbols(first_tse["rows"], first_market["rows"])
         if len(symbols) < SYMBOL_LIMIT:
-            raise RuntimeError(
-                f"Only {len(symbols)} unambiguous common symbols found; "
-                f"need {SYMBOL_LIMIT}. First fetch statuses: "
-                f"TSE={first_tse['status']}, TSETMC={first_market['status']}"
-            )
+            return {
+                "test": "paired_marketwatch_sampling",
+                "status": "selection_failed",
+                "generated_at_utc": utc_now(),
+                "required_symbols": SYMBOL_LIMIT,
+                "selected_symbols": symbols,
+                "error": (
+                    f"Only {len(symbols)} unambiguous common symbols found; "
+                    f"need {SYMBOL_LIMIT}."
+                ),
+                "sources": [
+                    {key: value for key, value in first_tse.items() if key != "rows"},
+                    {key: value for key, value in first_market.items() if key != "rows"},
+                ],
+                "snapshots": [],
+            }
 
         snapshots: list[dict[str, Any]] = []
         first_round_started = time.monotonic()
@@ -202,7 +213,7 @@ async def run() -> dict[str, Any]:
             snapshots.append({
                 "round": round_index + 1,
                 "scheduled_offset_seconds": round_index * INTERVAL_SECONDS,
-                "pair_started_at_utc": utc_now(),
+                "pair_collected_at_utc": utc_now(),
                 "sources": [
                     {key: value for key, value in tse_result.items() if key != "rows"},
                     {key: value for key, value in market_result.items() if key != "rows"},
@@ -212,6 +223,7 @@ async def run() -> dict[str, Any]:
 
     return {
         "test": "paired_marketwatch_sampling",
+        "status": "completed",
         "generated_at_utc": utc_now(),
         "duration_seconds": (SAMPLE_ROUNDS - 1) * INTERVAL_SECONDS,
         "interval_seconds": INTERVAL_SECONDS,
@@ -231,9 +243,12 @@ if __name__ == "__main__":
     report = asyncio.run(run())
     OUTPUT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({
-        "status": "completed",
+        "status": report.get("status", "unknown"),
         "output": str(OUTPUT),
-        "rounds": report["rounds"],
-        "symbols": report["symbols_fixed_for_entire_run"],
-        "duration_seconds": report["duration_seconds"],
+        "rounds": report.get("rounds", 0),
+        "symbols": report.get("symbols_fixed_for_entire_run", report.get("selected_symbols", [])),
+        "duration_seconds": report.get("duration_seconds", 0),
+        "error": report.get("error"),
     }, ensure_ascii=False, indent=2))
+    if report.get("status") != "completed":
+        raise SystemExit(2)
