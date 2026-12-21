@@ -896,8 +896,8 @@ function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" 
   );
   let sourceTimestamp: { value: string | null; status: string } = { value: null, status: "not_provided" };
   if (source === "TSETMC") {
-    const rawDate = String(row.dEven ?? "").replace(/\\D/g, "");
-    const rawTime = String(row.hEven ?? "").replace(/\\D/g, "").padStart(6, "0");
+    const rawDate = String(row.dEven ?? "").replace(/\D/g, "");
+    const rawTime = String(row.hEven ?? "").replace(/\D/g, "").padStart(6, "0");
     const year = Number(rawDate.slice(0, 4));
     const month = Number(rawDate.slice(4, 6));
     const day = Number(rawDate.slice(6, 8));
@@ -905,9 +905,9 @@ function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" 
     const minute = Number(rawTime.slice(2, 4));
     const second = Number(rawTime.slice(4, 6));
     const date = new Date(Date.UTC(year, month - 1, day));
-    const validDate = /^\\d{8}$/.test(rawDate) && month >= 1 && month <= 12 && day >= 1 &&
+    const validDate = /^\d{8}$/.test(rawDate) && month >= 1 && month <= 12 && day >= 1 &&
       date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-    const validTime = /^\\d{6}$/.test(rawTime) && hour <= 23 && minute <= 59 && second <= 59;
+    const validTime = /^\d{6}$/.test(rawTime) && hour <= 23 && minute <= 59 && second <= 59;
     if (validDate && validTime) {
       sourceTimestamp = {
         value: rawDate + "T" + rawTime + "+03:30",
@@ -1397,98 +1397,3 @@ export default function App() {
             <Text style={styles.detail}>HTTP: {item.http_status ?? "—"}</Text>
             <Text style={styles.detail}>تعداد رکورد: {item.record_count ?? "—"}</Text>
             <Text style={styles.detail}>رکوردهای نرمال‌شده و معتبر: {item.valid_record_count ?? "در دسترس نیست"}</Text>
-            <Text style={styles.detail}>تاریخ منبع: {item.source_timestamp ?? "ناموجود / تأییدنشده"}</Text>
-            {item.date_check_status ? (
-              <Text style={styles.detail}>
-                بررسی تاریخچه شاخص: {item.date_check_status === "date_found" ? "تاریخ پیدا شد" : item.date_check_status} · تاریخ: {item.date_check_timestamp ?? "تأیید نشد"} · رکورد: {item.date_check_records ?? 0}
-              </Text>
-            ) : null}
-            {item.date_check_error ? <Text style={styles.error}>{item.date_check_error}</Text> : null}
-            {item.live_index_status ? (
-              <Text style={styles.detail}>
-                بررسی همخوانی شاخص (B1LastDay): {item.live_index_status === "matched" ? "دو پاسخ همخوان" : item.live_index_status} · تاریخ: {item.live_index_date ?? "نامشخص"} · ساعت: {item.live_index_time ?? "نامشخص"} · مقدار: {item.live_index_value ?? "ناموجود"}
-              </Text>
-            ) : null}
-            {item.live_index_error ? <Text style={styles.error}>{item.live_index_error}</Text> : null}
-            {item.quality_notes?.map((note, index) => (
-              <Text key={index} style={styles.detail}>{note}</Text>
-            ))}
-            {item.content_type ? (
-              <Text style={styles.detail}>نوع پاسخ: {item.content_type}</Text>
-            ) : null}
-            <Text style={styles.detail}>زمان پاسخ: {item.response_time_ms ?? "—"} میلی‌ثانیه</Text>
-            {item.error ? <Text style={styles.error}>{item.error}</Text> : null}
-            {item.status === "empty" ? (
-              <Text style={styles.error}>پاسخ دریافت شد اما داده‌ای در آن نبود.</Text>
-            ) : null}
-          </View>
-        ))}
-
-        <View style={styles.logger}>
-          <Text style={styles.loggerTitle}>گزارش‌گیر موقت آزمایش</Text>
-          <Text style={styles.loggerHint}>
-            جزئیات فنی و نمونه داده‌ها در گزارش کپی‌شده ذخیره می‌شوند؛ صفحه اصلی خلوت می‌ماند.
-          </Text>
-          <Text style={styles.feedbackLabel}>بازخورد یا اتفاقی که هنگام آزمایش دیدید</Text>
-          <TextInput
-            value={feedback}
-            onChangeText={setFeedback}
-            placeholder="مثلاً اتصال برقرار شد اما نام نمادها نمایش داده نشد..."
-            placeholderTextColor="#77736a"
-            multiline
-            textAlign="right"
-            style={styles.feedbackInput}
-          />
-          <TouchableOpacity
-            accessibilityRole="button"
-            disabled={results.length === 0}
-            onPress={copyDiagnosticReport}
-            style={[styles.copyButton, results.length === 0 && styles.buttonDisabled]}
-          >
-            <Text style={styles.copyButtonText}>کپی گزارش اتصال و بازخورد</Text>
-          </TouchableOpacity>
-          {copyStatus ? <Text style={styles.copyStatus}>{copyStatus}</Text> : null}
-        </View>
-
-        <Text style={styles.footer}>
-          نسخه آزمایشی {APP_VERSION} · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
-        </Text>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#090909" },
-  container: { padding: 22, paddingTop: 34, gap: 16 },
-  eyebrow: { color: "#b99b43", fontSize: 11, letterSpacing: 2, textAlign: "center" },
-  title: { color: "#f0d47a", fontSize: 27, fontWeight: "800", textAlign: "center" },
-  subtitle: { color: "#c5c0b3", fontSize: 14, textAlign: "center" },
-  notice: { borderWidth: 1, borderColor: "#4b4025", borderRadius: 16, padding: 15, backgroundColor: "#17140d" },
-  noticeTitle: { color: "#e5c76c", fontWeight: "700", textAlign: "right", marginBottom: 6 },
-  noticeText: { color: "#c9c2ad", lineHeight: 23, textAlign: "right" },
-  button: { backgroundColor: "#d4af37", borderRadius: 14, padding: 17, alignItems: "center" },
-  buttonDisabled: { opacity: 0.65 },
-  buttonText: { color: "#111", fontSize: 15, fontWeight: "800" },
-  timestamp: { color: "#8e8a80", textAlign: "center", fontSize: 12 },
-  summary: { borderRadius: 14, borderWidth: 1, borderColor: "#66552b", padding: 14 },
-  summaryTitle: { color: "#f0d47a", fontWeight: "700", textAlign: "right" },
-  summaryText: { color: "#c7c0ad", textAlign: "right", marginTop: 5 },
-  card: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#34312a", borderRadius: 16, padding: 15, gap: 8 },
-  cardHeader: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 },
-  cardTitle: { color: "#eee7d5", fontWeight: "700", fontSize: 14 },
-  status: { fontSize: 12, fontWeight: "700" },
-  good: { color: "#70c69a" },
-  bad: { color: "#e28b79" },
-  detail: { color: "#aaa69b", textAlign: "right", fontSize: 12 },
-  logger: { backgroundColor: "#14130f", borderWidth: 1, borderColor: "#5a4a27", borderRadius: 15, padding: 14, gap: 10 },
-  loggerTitle: { color: "#e5c76c", fontWeight: "800", textAlign: "right", fontSize: 15 },
-  loggerHint: { color: "#aaa391", textAlign: "right", fontSize: 11, lineHeight: 18 },
-  feedbackLabel: { color: "#d7d0bd", textAlign: "right", fontSize: 12, fontWeight: "700" },
-  feedbackInput: { minHeight: 76, maxHeight: 130, borderWidth: 1, borderColor: "#49443a", borderRadius: 10, padding: 10, color: "#f0eadb", backgroundColor: "#0b0b0b", textAlignVertical: "top" },
-  copyButton: { backgroundColor: "#d4af37", borderRadius: 11, padding: 14, alignItems: "center" },
-  copyButtonText: { color: "#111", fontWeight: "800" },
-  copyStatus: { color: "#70c69a", textAlign: "center", fontSize: 12 },
-  error: { color: "#e28b79", textAlign: "right", fontSize: 12 },
-  footer: { color: "#77736a", textAlign: "center", fontSize: 11, lineHeight: 19, marginTop: 8 },
-});
