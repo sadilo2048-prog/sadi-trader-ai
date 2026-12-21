@@ -841,13 +841,6 @@ export default function App() {
       fetchSamplingSource(marketSource),
     ]);
     const [firstTse, firstMarket] = firstPair;
-    const tseMap = uniqueSamplingRows(firstTse.rows, "instrumentName");
-    const marketMap = uniqueSamplingRows(firstMarket.rows, "lva");
-    const symbols = [...tseMap.keys()]
-      .filter((symbol) => marketMap.has(symbol))
-      .sort()
-      .slice(0, 20);
-
     const report: Record<string, unknown> = {
       test: "paired_marketwatch_sampling",
       app_version: APP_VERSION,
@@ -855,16 +848,51 @@ export default function App() {
       duration_seconds: 300,
       interval_seconds: 60,
       planned_rounds: 6,
-      symbols_fixed_for_entire_run: symbols,
+      symbols_fixed_for_entire_run: [],
       interpretation:
         "Phone retrieval timestamps are not source-provided per-instrument timestamps. Differences alone do not prove either source is wrong.",
       snapshots: [],
+      initial_sources: firstPair.map(({ rows, ...summary }) => summary),
     };
+
+    const unavailableSources = firstPair.filter(
+      (source) => source.status !== "ok" || source.rows.length === 0,
+    );
+    if (unavailableSources.length > 0) {
+      report.status = "source_unavailable";
+      report.error = "Paired sampling did not start because one or both sources failed to return usable rows.";
+      report.failed_sources = unavailableSources.map((source) => ({
+        source: source.source,
+        status: source.status,
+        http_status: source.http_status ?? null,
+        error: source.error ?? null,
+        record_count: source.record_count ?? 0,
+      }));
+      const serialized = JSON.stringify(report, null, 2);
+      setSamplingReport(serialized);
+      setSamplingStatus("نمونه‌برداری شروع نشد؛ یکی از منابع دادهٔ قابل استفاده نداشت. علت در گزارش ثبت شد.");
+      setSampling(false);
+      return;
+    }
+
+    const tseMap = uniqueSamplingRows(firstTse.rows, "instrumentName");
+    const marketMap = uniqueSamplingRows(firstMarket.rows, "lva");
+    const symbols = [...tseMap.keys()]
+      .filter((symbol) => marketMap.has(symbol))
+      .sort()
+      .slice(0, 20);
+
+    report.symbols_fixed_for_entire_run = symbols;
 
     if (symbols.length !== 20) {
       report.status = "selection_failed";
-      report.error = `Only ${symbols.length} unambiguous common symbols found; 20 required.`;
-      report.initial_sources = firstPair.map(({ rows, ...summary }) => summary);
+      report.error = `Both sources returned usable rows, but only ${symbols.length} unambiguous common symbols were available; 20 required.`;
+      report.selection_diagnostics = {
+        unique_tse_symbols: tseMap.size,
+        unique_tsetmc_symbols: marketMap.size,
+        common_unambiguous_symbols: symbols.length,
+        required_symbols: 20,
+      };
       const serialized = JSON.stringify(report, null, 2);
       setSamplingReport(serialized);
       setSamplingStatus(`نمونه‌برداری شروع نشد؛ فقط ${symbols.length} نماد مشترک یکتا پیدا شد. گزارش را کپی کن.`);
