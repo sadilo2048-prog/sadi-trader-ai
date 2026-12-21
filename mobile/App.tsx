@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import { matchMarketSymbols, normalizeMarketWatchRows } from "./marketwatch";
+import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
 import {
   ActivityIndicator,
@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.1.9";
+const APP_VERSION = "0.2.0";
 
 type Probe = {
   source: string;
@@ -665,12 +665,267 @@ async function probeInstrumentIdentity(
   }
 }
 
+
+type SamplingFetch = {
+  source: string;
+  endpoint: string;
+  request_started_at_utc: string;
+  fetched_at_utc: string;
+  response_ms: number;
+  status: string;
+  http_status?: number;
+  record_count?: number;
+  error?: string;
+  rows: Record<string, unknown>[];
+};
+
+function samplingRows(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) {
+    return payload.filter((row): row is Record<string, unknown> =>
+      Boolean(row) && typeof row === "object" && !Array.isArray(row),
+    );
+  }
+  if (payload && typeof payload === "object") {
+    const objectPayload = payload as Record<string, unknown>;
+    const nestedRows = Object.values(objectPayload).find(Array.isArray);
+    if (Array.isArray(nestedRows)) {
+      return nestedRows.filter((row): row is Record<string, unknown> =>
+        Boolean(row) && typeof row === "object" && !Array.isArray(row),
+      );
+    }
+    return [objectPayload];
+  }
+  return [];
+}
+
+async function fetchSamplingSource(
+  item: (typeof SOURCES)[number],
+): Promise<SamplingFetch> {
+  const started = Date.now();
+  const requestStartedAt = new Date(started).toISOString();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  const base: SamplingFetch = {
+    source: item.source,
+    endpoint: item.endpoint,
+    request_started_at_utc: requestStartedAt,
+    fetched_at_utc: new Date().toISOString(),
+    response_ms: 0,
+    status: "unknown",
+    rows: [],
+  };
+  try {
+    const response = await fetch(item.endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json, text/plain, */*",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+      },
+      signal: controller.signal,
+    });
+    const body = await response.text();
+    const fetchedAt = new Date().toISOString();
+    if (!response.ok) {
+      return {
+        ...base,
+        fetched_at_utc: fetchedAt,
+        response_ms: Date.now() - started,
+        status: "http_error",
+        http_status: response.status,
+        error: `HTTP ${response.status}`,
+      };
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      return {
+        ...base,
+        fetched_at_utc: fetchedAt,
+        response_ms: Date.now() - started,
+        status: "invalid_json",
+        http_status: response.status,
+        error: "Response was not valid JSON",
+      };
+    }
+    const rows = samplingRows(payload);
+    return {
+      ...base,
+      fetched_at_utc: fetchedAt,
+      response_ms: Date.now() - started,
+      status: rows.length ? "ok" : "empty",
+      http_status: response.status,
+      record_count: rows.length,
+      rows,
+    };
+  } catch (error) {
+    return {
+      ...base,
+      fetched_at_utc: new Date().toISOString(),
+      response_ms: Date.now() - started,
+      status: error instanceof Error && error.name === "AbortError" ? "timeout" : "network_error",
+      error: error instanceof Error ? error.message : "Unknown network error",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function uniqueSamplingRows(
+  rows: Record<string, unknown>[],
+  field: string,
+): Map<string, Record<string, unknown>> {
+  const groups = new Map<string, Record<string, unknown>[]>();
+  rows.forEach((row) => {
+    const symbol = normalizeTickerSymbol(row[field]);
+    if (!symbol) return;
+    const group = groups.get(symbol) ?? [];
+    group.push(row);
+    groups.set(symbol, group);
+  });
+  const unique = new Map<string, Record<string, unknown>>();
+  groups.forEach((group, symbol) => {
+    if (group.length === 1) unique.set(symbol, group[0]);
+  });
+  return unique;
+}
+
+function samplingField(row: Record<string, unknown> | undefined, field: string) {
+  if (!row) return null;
+  const raw = row[field];
+  return { raw: raw ?? null, value: numericValue(raw) };
+}
+
+function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" | "TSETMC") {
+  if (!row) return null;
+  const fields = source === "TSE"
+    ? {
+        last: "lastPrice",
+        close: "closingPrice",
+        volume: "tradeVolume",
+        turnover: "tradeValue",
+        trade_count: "tradeCount",
+      }
+    : {
+        last: "pdv",
+        close: "pcl",
+        volume: "qtj",
+        turnover: "qtc",
+        trade_count: "ztt",
+      };
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, field]) => [key, samplingField(row, field)]),
+  );
+}
+
 export default function App() {
   const [results, setResults] = useState<Probe[]>([]);
   const [loading, setLoading] = useState(false);
   const [testedAt, setTestedAt] = useState("");
   const [feedback, setFeedback] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
+  const [sampling, setSampling] = useState(false);
+  const [samplingStatus, setSamplingStatus] = useState("");
+  const [samplingReport, setSamplingReport] = useState("");
+
+  const runPairedSampling = async () => {
+    setSampling(true);
+    setSamplingStatus("در حال دریافت داده اولیه و انتخاب ۲۰ نماد مشترک...");
+    setSamplingReport("");
+    const tseSource = SOURCES[0];
+    const marketSource = SOURCES[2];
+    const firstStartedAt = Date.now();
+    const firstPair = await Promise.all([
+      fetchSamplingSource(tseSource),
+      fetchSamplingSource(marketSource),
+    ]);
+    const [firstTse, firstMarket] = firstPair;
+    const tseMap = uniqueSamplingRows(firstTse.rows, "instrumentName");
+    const marketMap = uniqueSamplingRows(firstMarket.rows, "lva");
+    const symbols = [...tseMap.keys()]
+      .filter((symbol) => marketMap.has(symbol))
+      .sort()
+      .slice(0, 20);
+
+    const report: Record<string, unknown> = {
+      test: "paired_marketwatch_sampling",
+      app_version: APP_VERSION,
+      generated_at_utc: new Date().toISOString(),
+      duration_seconds: 300,
+      interval_seconds: 60,
+      planned_rounds: 6,
+      symbols_fixed_for_entire_run: symbols,
+      interpretation:
+        "Phone retrieval timestamps are not source-provided per-instrument timestamps. Differences alone do not prove either source is wrong.",
+      snapshots: [],
+    };
+
+    if (symbols.length !== 20) {
+      report.status = "selection_failed";
+      report.error = `Only ${symbols.length} unambiguous common symbols found; 20 required.`;
+      report.initial_sources = firstPair.map(({ rows, ...summary }) => summary);
+      const serialized = JSON.stringify(report, null, 2);
+      setSamplingReport(serialized);
+      setSamplingStatus(`نمونه‌برداری شروع نشد؛ فقط ${symbols.length} نماد مشترک یکتا پیدا شد. گزارش را کپی کن.`);
+      setSampling(false);
+      return;
+    }
+
+    const snapshots: Record<string, unknown>[] = [];
+    let currentPair = firstPair;
+    for (let round = 0; round < 6; round += 1) {
+      if (round > 0) {
+        const target = firstStartedAt + round * 60000;
+        const waitMs = Math.max(0, target - Date.now());
+        setSamplingStatus(`نمونه‌برداری ${round + 1} از ۶؛ در حال انتظار/دریافت...`);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        currentPair = await Promise.all([
+          fetchSamplingSource(tseSource),
+          fetchSamplingSource(marketSource),
+        ]);
+      }
+      const [tseResult, marketResult] = currentPair;
+      const currentTseMap = uniqueSamplingRows(tseResult.rows, "instrumentName");
+      const currentMarketMap = uniqueSamplingRows(marketResult.rows, "lva");
+      const symbolRows = symbols.map((symbol) => {
+        const tseRow = currentTseMap.get(symbol);
+        const marketRow = currentMarketMap.get(symbol);
+        return {
+          normalized_symbol: symbol,
+          present_in_tse: Boolean(tseRow),
+          present_in_tsetmc: Boolean(marketRow),
+          tse: samplingValues(tseRow, "TSE"),
+          tsetmc: samplingValues(marketRow, "TSETMC"),
+        };
+      });
+      snapshots.push({
+        round: round + 1,
+        scheduled_offset_seconds: round * 60,
+        pair_collected_at_utc: new Date().toISOString(),
+        sources: [
+          (({ rows, ...summary }) => summary)(tseResult),
+          (({ rows, ...summary }) => summary)(marketResult),
+        ],
+        symbols: symbolRows,
+      });
+      setSamplingStatus(`نمونه‌برداری ${round + 1} از ۶ انجام شد.`);
+    }
+
+    report.status = "completed";
+    report.snapshots = snapshots;
+    report.completed_at_utc = new Date().toISOString();
+    const serialized = JSON.stringify(report, null, 2);
+    setSamplingReport(serialized);
+    setSamplingStatus("آزمایش ۵ دقیقه‌ای کامل شد؛ گزارش آماده کپی است.");
+    setSampling(false);
+  };
+
+  const copySamplingReport = async () => {
+    if (!samplingReport) return;
+    await Clipboard.setStringAsync(samplingReport);
+    setCopyStatus("گزارش نمونه‌برداری کپی شد؛ همین‌جا ارسالش کن.");
+  };
 
   const runProbe = async () => {
     setLoading(true);
@@ -879,6 +1134,28 @@ export default function App() {
           )}
         </TouchableOpacity>
 
+        <TouchableOpacity
+          accessibilityRole="button"
+          disabled={sampling || loading}
+          onPress={runPairedSampling}
+          style={[styles.button, (sampling || loading) && styles.buttonDisabled]}
+        >
+          {sampling ? (
+            <ActivityIndicator color="#101010" />
+          ) : (
+            <Text style={styles.buttonText}>آزمایش هم‌زمانی داده‌ها (۵ دقیقه)</Text>
+          )}
+        </TouchableOpacity>
+        {samplingStatus ? <Text style={styles.timestamp}>{samplingStatus}</Text> : null}
+        {samplingReport ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={copySamplingReport}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>کپی گزارش نمونه‌برداری</Text>
+          </TouchableOpacity>
+        ) : null}
         {testedAt ? <Text style={styles.timestamp}>آخرین بررسی: {testedAt}</Text> : null}
 
         {results.length > 0 ? (
