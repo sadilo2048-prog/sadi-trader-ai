@@ -797,6 +797,47 @@ function samplingField(row: Record<string, unknown> | undefined, field: string) 
   return { raw: raw ?? null, value: numericValue(raw) };
 }
 
+
+function buildCompactSamplingSummary(report: Record<string, unknown>): string {
+  const status = String(report.status ?? "نامشخص");
+  const snapshots = Array.isArray(report.snapshots) ? report.snapshots as Array<Record<string, unknown>> : [];
+  const symbols = Array.isArray(report.symbols_fixed_for_entire_run) ? report.symbols_fixed_for_entire_run as string[] : [];
+  const generated = report.generated_at_utc ? new Date(String(report.generated_at_utc)).toLocaleString("fa-IR") : "نامشخص";
+  if (status !== "completed") {
+    const failed = Array.isArray(report.failed_sources) ? (report.failed_sources as Array<Record<string, unknown>>).map((item) => String(item.source ?? "منبع") + ": " + String(item.status ?? "خطا") + " / HTTP " + String(item.http_status ?? "—")).join("؛ ") : "";
+    const selection = report.selection_diagnostics as Record<string, unknown> | undefined;
+    return ["SADI TRADER AI | خلاصه آزمون ۵ دقیقه‌ای", "وضعیت: " + (status === "source_unavailable" ? "متوقف؛ منبع ناموفق" : status === "selection_failed" ? "متوقف؛ نماد مشترک کافی نبود" : status), selection ? "نماد مشترک: " + String(selection.common_unambiguous_symbols ?? 0) + " از ۲۰" : "", failed, "آزمون کامل اجرا نشد؛ این نتیجه اختلاف قیمت را اثبات نمی‌کند.", "زمان: " + generated].filter(Boolean).join("\n");
+  }
+  const changed = { TSE: new Set<string>(), TSETMC: new Set<string>() };
+  const changedFields = { TSE: 0, TSETMC: 0 };
+  const metricKeys = ["last", "close", "volume", "turnover", "trade_count"];
+  for (let index = 1; index < snapshots.length; index += 1) {
+    const previous = Array.isArray(snapshots[index - 1].symbols) ? snapshots[index - 1].symbols as Array<Record<string, unknown>> : [];
+    const current = Array.isArray(snapshots[index].symbols) ? snapshots[index].symbols as Array<Record<string, unknown>> : [];
+    const previousMap = new Map(previous.map((item) => [String(item.normalized_symbol), item]));
+    current.forEach((item) => {
+      const symbol = String(item.normalized_symbol ?? "");
+      const before = previousMap.get(symbol);
+      if (!before) return;
+      (["TSE", "TSETMC"] as const).forEach((source) => {
+        const key = source.toLowerCase();
+        const a = before[key] as Record<string, { value?: number | null } | null> | null;
+        const b = item[key] as Record<string, { value?: number | null } | null> | null;
+        if (!a || !b) return;
+        let symbolChanged = false;
+        metricKeys.forEach((metric) => {
+          const av = a[metric]?.value ?? null;
+          const bv = b[metric]?.value ?? null;
+          if (av !== bv && (av !== null || bv !== null)) { changedFields[source] += 1; symbolChanged = true; }
+        });
+        if (symbolChanged) changed[source].add(symbol);
+      });
+    });
+  }
+  const errors = snapshots.flatMap((snapshot) => Array.isArray(snapshot.sources) ? snapshot.sources as Array<Record<string, unknown>> : []).filter((source) => source.status !== "ok");
+  return ["SADI TRADER AI | خلاصه آزمون ۵ دقیقه‌ای", "وضعیت: " + (snapshots.length === 6 ? "کامل؛ ۶ دور از ۶" : "ناقص؛ " + snapshots.length + " دور از ۶"), "نمادهای ثابت مشترک: " + symbols.length, "تغییر مشاهده‌شده TSE: " + changed.TSE.size + " نماد / " + changedFields.TSE + " مورد", "تغییر مشاهده‌شده TSETMC: " + changed.TSETMC.size + " نماد / " + changedFields.TSETMC + " مورد", "خطاهای منبع در دورها: " + errors.length, "نتیجه: تغییر پاسخ‌ها در بازه آزمون مشاهده شده؛ اختلاف بین دو منبع یا تازگی رسمی قیمت‌ها به‌تنهایی اثبات نمی‌شود.", "زمان: " + generated].join("\n");
+}
+
 function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" | "TSETMC") {
   if (!row) return null;
   const fields = source === "TSE"
@@ -828,11 +869,13 @@ export default function App() {
   const [sampling, setSampling] = useState(false);
   const [samplingStatus, setSamplingStatus] = useState("");
   const [samplingReport, setSamplingReport] = useState("");
+  const [samplingSummary, setSamplingSummary] = useState("");
 
   const runPairedSampling = async () => {
     setSampling(true);
     setSamplingStatus("در حال دریافت داده اولیه و انتخاب ۲۰ نماد مشترک...");
     setSamplingReport("");
+    setSamplingSummary("");
     const tseSource = SOURCES[0];
     const marketSource = SOURCES[2];
     const firstStartedAt = Date.now();
@@ -870,7 +913,8 @@ export default function App() {
       }));
       const serialized = JSON.stringify(report, null, 2);
       setSamplingReport(serialized);
-      setSamplingStatus("نمونه‌برداری شروع نشد؛ یکی از منابع دادهٔ قابل استفاده نداشت. علت در گزارش ثبت شد.");
+      setSamplingSummary(buildCompactSamplingSummary(report));
+      setSamplingStatus("نمونه‌برداری شروع نشد؛ علت در خلاصه و گزارش فنی ثبت شد.");
       setSampling(false);
       return;
     }
@@ -895,7 +939,8 @@ export default function App() {
       };
       const serialized = JSON.stringify(report, null, 2);
       setSamplingReport(serialized);
-      setSamplingStatus(`نمونه‌برداری شروع نشد؛ فقط ${symbols.length} نماد مشترک یکتا پیدا شد. گزارش را کپی کن.`);
+      setSamplingSummary(buildCompactSamplingSummary(report));
+      setSamplingStatus(`نمونه‌برداری شروع نشد؛ فقط ${symbols.length} نماد مشترک یکتا پیدا شد.`);
       setSampling(false);
       return;
     }
@@ -945,14 +990,21 @@ export default function App() {
     report.completed_at_utc = new Date().toISOString();
     const serialized = JSON.stringify(report, null, 2);
     setSamplingReport(serialized);
-    setSamplingStatus("آزمایش ۵ دقیقه‌ای کامل شد؛ گزارش آماده کپی است.");
+    setSamplingSummary(buildCompactSamplingSummary(report));
+    setSamplingStatus("آزمایش ۵ دقیقه‌ای کامل شد؛ خلاصه و گزارش فنی آماده کپی‌اند.");
     setSampling(false);
+  };
+
+  const copySamplingSummary = async () => {
+    if (!samplingSummary) return;
+    await Clipboard.setStringAsync(samplingSummary);
+    setCopyStatus("خلاصه کوتاه کپی شد؛ برای ارسال در چت آماده است.");
   };
 
   const copySamplingReport = async () => {
     if (!samplingReport) return;
     await Clipboard.setStringAsync(samplingReport);
-    setCopyStatus("گزارش نمونه‌برداری کپی شد؛ همین‌جا ارسالش کن.");
+    setCopyStatus("گزارش کامل فنی کپی شد.");
   };
 
   const runProbe = async () => {
@@ -1196,10 +1248,15 @@ export default function App() {
         {samplingReport ? (
           <TouchableOpacity
             accessibilityRole="button"
-            onPress={copySamplingReport}
+            onPress={copySamplingSummary}
             style={styles.copyButton}
           >
-            <Text style={styles.copyButtonText}>کپی گزارش نمونه‌برداری</Text>
+            <Text style={styles.copyButtonText}>کپی خلاصه کوتاه برای چت</Text>
+          </TouchableOpacity>
+        ) : null}
+        {samplingReport ? (
+          <TouchableOpacity accessibilityRole="button" onPress={copySamplingReport} style={styles.copyButton}>
+            <Text style={styles.copyButtonText}>کپی گزارش کامل فنی (JSON)</Text>
           </TouchableOpacity>
         ) : null}
         {testedAt ? <Text style={styles.timestamp}>آخرین بررسی: {testedAt}</Text> : null}
