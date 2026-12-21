@@ -2,6 +2,11 @@ name: Five-minute paired MarketWatch sampling
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - prototype/connectivity
+    paths:
+      - backend/scripts/marketwatch_sampling.py
 
 permissions:
   contents: read
