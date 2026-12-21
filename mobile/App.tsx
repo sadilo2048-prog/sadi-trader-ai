@@ -941,7 +941,16 @@ export default function App() {
       ];
     }
     const marketWatchProbe = checked.find((item) => item.endpoint.includes("GetMarketWatch"));
-    if (tseProbe && marketWatchProbe) {
+    if (
+      tseProbe &&
+      marketWatchProbe &&
+      tseProbe.status === "reachable" &&
+      marketWatchProbe.status === "reachable" &&
+      Array.isArray(tseProbe.comparison_rows) &&
+      tseProbe.comparison_rows.length > 0 &&
+      Array.isArray(marketWatchProbe.comparison_rows) &&
+      marketWatchProbe.comparison_rows.length > 0
+    ) {
       const match = matchMarketSymbols(tseProbe.symbol_keys ?? [], marketWatchProbe.symbol_keys ?? []);
       marketWatchProbe.symbol_match_diagnostics = match.notes;
       const parity = compareTseMarketWatch(tseProbe.comparison_rows ?? [], marketWatchProbe.comparison_rows ?? []);
@@ -965,6 +974,15 @@ export default function App() {
       ];
       delete tseProbe.comparison_rows;
       delete marketWatchProbe.comparison_rows;
+    } else if (marketWatchProbe) {
+      const reason =
+        tseProbe?.status !== "reachable"
+          ? "مقایسه بین‌منبعی انجام نشد؛ منبع TSE داده معتبر برنگرداند."
+          : marketWatchProbe.status !== "reachable"
+            ? "مقایسه بین‌منبعی انجام نشد؛ دیده‌بان کامل TSETMC در این نوبت در دسترس نبود (وضعیت: " + marketWatchProbe.status + "، HTTP: " + (marketWatchProbe.http_status ?? "نامشخص") + ")."
+            : "مقایسه بین‌منبعی انجام نشد؛ یکی از دو منبع ردیف قابل‌مقایسه نداشت.";
+      marketWatchProbe.symbol_match_diagnostics = [reason];
+      marketWatchProbe.quality_notes = [...(marketWatchProbe.quality_notes ?? []), reason];
     }
     const indexProbe = checked.find((item) => item.endpoint.includes("SelectedIndexes"));
     if (indexProbe?.index_code) {
