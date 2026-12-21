@@ -3,7 +3,8 @@
 Samples are taken at t=0, 60, ..., 300 seconds (six rounds, five intervals).
 The same deterministic set of 20 unambiguous common symbols is retained for
 all rounds. Retrieval timestamps are recorded separately for each endpoint.
-No broker credentials or trading actions are used.
+No broker credentials or trading actions are used. The workflow is path-filtered
+so unrelated experimental changes do not launch another five-minute sample.
 """
 from __future__ import annotations
 
