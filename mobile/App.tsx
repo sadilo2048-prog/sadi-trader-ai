@@ -20,7 +20,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.5.1";
+const APP_VERSION = "0.5.2";
 
 type Probe = {
   source: string;
@@ -939,12 +939,38 @@ export default function App() {
   const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
   const [versionReportStatus, setVersionReportStatus] = useState("");
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
+  const [symbolsLoading, setSymbolsLoading] = useState(false);
+  const [symbolsLoadError, setSymbolsLoadError] = useState("");
+  const [symbolsLoadAttempted, setSymbolsLoadAttempted] = useState(false);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== "symbols" || marketRows.length > 0 || symbolsLoading || symbolsLoadAttempted) return;
+    let cancelled = false;
+    setSymbolsLoading(true);
+    setSymbolsLoadAttempted(true);
+    setSymbolsLoadError("");
+    probeSource(SOURCES[2]).then((result) => {
+      if (cancelled) return;
+      const rows = result.status === "reachable" && Array.isArray(result.comparison_rows)
+        ? normalizeMarketWatchRows(result.comparison_rows)
+        : [];
+      setMarketRows(rows);
+      if (!rows.some((row) => row.symbol)) {
+        setSymbolsLoadError(`دریافت فهرست نمادها ناموفق بود؛ وضعیت منبع: ${result.status} · HTTP: ${result.http_status ?? "نامشخص"} · ${result.error ?? "پاسخ فاقد نماد قابل‌خواندن بود"}`);
+      }
+    }).catch((error) => {
+      if (!cancelled) setSymbolsLoadError(error instanceof Error ? error.message : "خطای نامشخص هنگام دریافت نمادها");
+    }).finally(() => {
+      if (!cancelled) setSymbolsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [activeTab, marketRows.length, symbolsLoading, symbolsLoadAttempted]);
 
   useEffect(() => {
     let mounted = true;
@@ -1624,17 +1650,36 @@ export default function App() {
                   textAlign="right"
                   style={styles.watchlistInput}
                 />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={symbolsLoading}
+                  onPress={() => {
+                    setMarketRows([]);
+                    setSymbolsLoadAttempted(false);
+                    setSymbolsLoadError("");
+                  }}
+                  style={[styles.secondaryButton, symbolsLoading && styles.buttonDisabled]}
+                >
+                  <Text style={styles.secondaryButtonText}>{symbolsLoading ? "در حال دریافت نمادها..." : "به‌روزرسانی فهرست نمادها"}</Text>
+                </TouchableOpacity>
                 {marketRows.length === 0 ? (
                   <View style={styles.card}>
-                    <Text style={styles.emptyText}>هنوز داده نمادی در حافظه این نشست وجود ندارد.</Text>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => setActiveTab("diagnostics")} style={styles.button}>
-                      <Text style={styles.buttonText}>اجرای بررسی منابع در بخش عیب‌یابی</Text>
+                    {symbolsLoading ? (
+                      <ActivityIndicator color="#d4af37" />
+                    ) : (
+                      <Text style={styles.emptyText}>{symbolsLoadError || "برای دریافت خودکار فهرست، کمی صبر کنید یا دوباره تلاش کنید."}</Text>
+                    )}
+                    <TouchableOpacity accessibilityRole="button" disabled={symbolsLoading} onPress={() => { setSymbolsLoadAttempted(false); setSymbolsLoadError(""); }} style={styles.button}>
+                      <Text style={styles.buttonText}>تلاش دوباره برای دریافت نمادها</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => setActiveTab("diagnostics")} style={styles.secondaryButton}>
+                      <Text style={styles.secondaryButtonText}>رفتن به عیب‌یابی منابع</Text>
                     </TouchableOpacity>
                   </View>
                 ) : (
                   <>
-                    <Text style={styles.detail}>{marketRows.length} ردیف از آخرین پاسخ منبع آزمایشی · تازگی همه نمادها نامشخص</Text>
-                    {marketRows.filter((row) => row.symbol && row.hasAnyPrice && (!symbolQuery.trim() || normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery)) || normalizeTickerSymbol(row.description).includes(normalizeTickerSymbol(symbolQuery)))).slice(0, 150).map((row, index) => (
+                    <Text style={styles.detail}>{marketRows.length} ردیف از دیده‌بان TSETMC · تازگی همه نمادها نامشخص</Text>
+                    {marketRows.filter((row) => row.symbol && (!symbolQuery.trim() || normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery)) || normalizeTickerSymbol(row.description).includes(normalizeTickerSymbol(symbolQuery)))).slice(0, 150).map((row, index) => (
                       <TouchableOpacity key={`${row.normalizedSymbol}-${index}`} accessibilityRole="button" onPress={() => setSelectedSymbol(row)} style={styles.symbolListRow}>
                         <View style={styles.symbolListPriceBlock}>
                           <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
