@@ -1151,9 +1151,9 @@ export default function App() {
           <TouchableOpacity
             accessibilityRole="button"
             onPress={copySamplingReport}
-            style={styles.secondaryButton}
+            style={styles.copyButton}
           >
-            <Text style={styles.secondaryButtonText}>کپی گزارش نمونه‌برداری</Text>
+            <Text style={styles.copyButtonText}>کپی گزارش نمونه‌برداری</Text>
           </TouchableOpacity>
         ) : null}
         {testedAt ? <Text style={styles.timestamp}>آخرین بررسی: {testedAt}</Text> : null}
