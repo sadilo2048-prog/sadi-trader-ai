@@ -1,5 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
+import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { assessIranMarketSession } from "./market-session";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
@@ -930,6 +932,63 @@ export default function App() {
   const [samplingStatus, setSamplingStatus] = useState("");
   const [samplingReport, setSamplingReport] = useState("");
   const [samplingSummary, setSamplingSummary] = useState("");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "watchlist" | "diagnostics">("dashboard");
+  const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [watchlistInput, setWatchlistInput] = useState("");
+  const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
+  const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem("sadi-trader-ai.watchlist.v1")
+      .then((raw) => {
+        if (!mounted) return;
+        if (raw) {
+          try {
+            const parsed: unknown = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const normalized = parsed
+                .filter((item): item is string => typeof item === "string")
+                .map(normalizeWatchlistSymbol)
+                .filter((item): item is string => item !== null);
+              setWatchlist([...new Set(normalized)]);
+            }
+          } catch {
+            setWatchlistStatus("اطلاعات ذخیره‌شده واچ‌لیست قابل خواندن نبود؛ پس از افزودن نماد جدید، فهرست تازه ذخیره می‌شود.");
+          }
+        }
+        setWatchlistLoaded(true);
+      })
+      .catch(() => {
+        if (mounted) setWatchlistStatus("خواندن حافظه محلی ناموفق بود؛ امکان ذخیره‌سازی تا رفع مشکل فعال نمی‌شود.");
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!watchlistLoaded) return;
+    AsyncStorage.setItem("sadi-trader-ai.watchlist.v1", JSON.stringify(watchlist))
+      .then(() => setWatchlistStatus("واچ‌لیست روی همین دستگاه ذخیره شد."))
+      .catch(() => setWatchlistStatus("ذخیره واچ‌لیست ناموفق بود؛ فضای ذخیره‌سازی دستگاه را بررسی کنید."));
+  }, [watchlist, watchlistLoaded]);
+
+  const handleAddWatchlistSymbol = () => {
+    const result = addWatchlistSymbol(watchlist, watchlistInput);
+    if (result.status === "added") {
+      setWatchlist(result.symbols);
+      setWatchlistInput("");
+    } else if (result.status === "duplicate") {
+      setWatchlistStatus("این نماد از قبل در واچ‌لیست وجود دارد.");
+    } else {
+      setWatchlistStatus("نماد واردشده معتبر نیست؛ فقط حروف، عدد، فاصله، نقطه، خط تیره و زیرخط مجاز است.");
+    }
+  };
+
+  const handleRemoveWatchlistSymbol = (symbol: string) => {
+    setWatchlist((current) => removeWatchlistSymbol(current, symbol));
+  };
 
   const runPairedSampling = async () => {
     setSampling(true);
@@ -1306,6 +1365,151 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
       <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.tabs}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === "dashboard" }}
+            onPress={() => setActiveTab("dashboard")}
+            style={[styles.tab, activeTab === "dashboard" && styles.activeTab]}
+          >
+            <Text style={[styles.tabText, activeTab === "dashboard" && styles.activeTabText]}>داشبورد</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === "watchlist" }}
+            onPress={() => setActiveTab("watchlist")}
+            style={[styles.tab, activeTab === "watchlist" && styles.activeTab]}
+          >
+            <Text style={[styles.tabText, activeTab === "watchlist" && styles.activeTabText]}>واچ‌لیست</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === "diagnostics" }}
+            onPress={() => setActiveTab("diagnostics")}
+            style={[styles.tab, activeTab === "diagnostics" && styles.activeTab]}
+          >
+            <Text style={[styles.tabText, activeTab === "diagnostics" && styles.activeTabText]}>عیب‌یابی</Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeTab === "dashboard" ? (
+          <View style={styles.screen}>
+            <Text style={styles.eyebrow}>SADI / MARKET INTELLIGENCE</Text>
+            <Text style={styles.title}>SADI TRADER AI</Text>
+            <Text style={styles.subtitle}>مرکز کنترل و پایش شخصی بازار</Text>
+
+            <View style={styles.dashboardHero}>
+              <Text style={styles.dashboardHeroLabel}>وضعیت داده‌های بازار</Text>
+              <Text style={styles.dashboardHeroValue}>
+                {results.length === 0 ? "هنوز بررسی نشده" : reachable === results.length ? "اتصال منابع برقرار" : "نیازمند بررسی"}
+              </Text>
+              <Text style={styles.dashboardHeroHint}>
+                تازگی قیمت نمادها همچنان نامشخص است؛ اتصال موفق به‌تنهایی به معنی داده زنده نیست.
+              </Text>
+            </View>
+
+            <View style={styles.metricRow}>
+              <View style={styles.metricCard}>
+                <Text style={styles.metricLabel}>منابع پاسخ‌گو</Text>
+                <Text style={styles.metricValue}>{results.length > 0 ? `${reachable} از ${results.length}` : "—"}</Text>
+              </View>
+              <View style={styles.metricCard}>
+                <Text style={styles.metricLabel}>نمادهای منتخب</Text>
+                <Text style={styles.metricValue}>{watchlist.length}</Text>
+              </View>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>آخرین بررسی منابع</Text>
+              <Text style={styles.detail}>{testedAt || "هنوز بررسی اتصال اجرا نشده است."}</Text>
+              <Text style={styles.detail}>
+                {results.length > 0
+                  ? `${reachable} منبع از ${results.length} منبع در آخرین بررسی پاسخ معتبر داده‌اند.`
+                  : "برای مشاهده وضعیت اتصال، بررسی منابع را از بخش عیب‌یابی اجرا کنید."}
+              </Text>
+              <Text style={styles.warningText}>
+                این داشبورد قیمت لحظه‌ای یا سیگنال ساختگی نمایش نمی‌دهد و منطق دریافت داده بازار را اجرا یا تغییر نمی‌دهد.
+              </Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setActiveTab("diagnostics")} style={styles.button}>
+                <Text style={styles.buttonText}>رفتن به بخش عیب‌یابی</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>واچ‌لیست من</Text>
+              <Text style={styles.detail}>
+                {watchlist.length > 0 ? `${watchlist.length} نماد در فهرست شخصی شما ذخیره شده است.` : "هنوز نمادی اضافه نکرده‌اید."}
+              </Text>
+              {watchlist.slice(0, 5).map((symbol) => (
+                <View key={symbol} style={styles.watchlistPreviewRow}>
+                  <Text style={styles.watchlistSymbol}>{symbol}</Text>
+                  <Text style={styles.watchlistMeta}>منتخب شما</Text>
+                </View>
+              ))}
+              <TouchableOpacity accessibilityRole="button" onPress={() => setActiveTab("watchlist")} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>مدیریت واچ‌لیست</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : activeTab === "watchlist" ? (
+          <View style={styles.screen}>
+            <Text style={styles.eyebrow}>PERSONAL MARKET LIST</Text>
+            <Text style={styles.sectionTitle}>واچ‌لیست من</Text>
+            <Text style={styles.subtitle}>نمادهای موردنظر را برای دسترسی سریع ذخیره کنید.</Text>
+
+            <View style={styles.card}>
+              <Text style={styles.feedbackLabel}>افزودن نماد</Text>
+              <TextInput
+                value={watchlistInput}
+                onChangeText={setWatchlistInput}
+                placeholder="مثلاً فملی یا فولاد"
+                placeholderTextColor="#77736a"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                textAlign="right"
+                returnKeyType="done"
+                onSubmitEditing={handleAddWatchlistSymbol}
+                style={styles.watchlistInput}
+                editable={watchlistLoaded}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={!watchlistLoaded || !watchlistInput.trim()}
+                onPress={handleAddWatchlistSymbol}
+                style={[styles.button, (!watchlistLoaded || !watchlistInput.trim()) && styles.buttonDisabled]}
+              >
+                <Text style={styles.buttonText}>افزودن به واچ‌لیست</Text>
+              </TouchableOpacity>
+              <Text style={styles.detail}>{watchlistLoaded ? watchlistStatus : "در حال بارگذاری فهرست..."}</Text>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>نمادهای ذخیره‌شده</Text>
+                <Text style={styles.status}>{watchlist.length} نماد</Text>
+              </View>
+              {watchlist.length === 0 ? (
+                <Text style={styles.emptyText}>واچ‌لیست خالی است. نماد اول را اضافه کنید.</Text>
+              ) : (
+                watchlist.map((symbol) => (
+                  <View key={symbol} style={styles.watchlistRow}>
+                    <Text style={styles.watchlistSymbol}>{symbol}</Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`حذف ${symbol} از واچ‌لیست`}
+                      onPress={() => handleRemoveWatchlistSymbol(symbol)}
+                      style={styles.removeButton}
+                    >
+                      <Text style={styles.removeButtonText}>حذف</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))
+              )}
+              <Text style={styles.warningText}>واچ‌لیست فقط روی همین دستگاه ذخیره می‌شود؛ هنوز به قیمت‌ها یا داده‌های زنده متصل نیست.</Text>
+            </View>
+          </View>
+        ) : (
+          <>
         <Text style={styles.eyebrow}>SADI / MARKET INTELLIGENCE</Text>
         <Text style={styles.title}>SADI TRADER AI</Text>
         <Text style={styles.subtitle}>آزمایش مستقیم اتصال بازار از اینترنت گوشی</Text>
@@ -1453,12 +1657,40 @@ export default function App() {
         <Text style={styles.footer}>
           نسخه آزمایشی {APP_VERSION} · گزارش فقط برای عیب‌یابی است و هیچ سفارش معاملاتی ثبت نمی‌کند.
         </Text>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  tabs: { flexDirection: "row-reverse", backgroundColor: "#151515", borderRadius: 14, padding: 4, borderWidth: 1, borderColor: "#38332a", gap: 4 },
+  tab: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: "center" },
+  activeTab: { backgroundColor: "#d4af37" },
+  tabText: { color: "#aaa391", fontSize: 12, fontWeight: "700" },
+  activeTabText: { color: "#111111" },
+  screen: { gap: 16 },
+  dashboardHero: { backgroundColor: "#17140d", borderWidth: 1, borderColor: "#7b642b", borderRadius: 18, padding: 18, gap: 8 },
+  dashboardHeroLabel: { color: "#b9a36b", textAlign: "right", fontSize: 12 },
+  dashboardHeroValue: { color: "#f0d47a", textAlign: "right", fontSize: 23, fontWeight: "800" },
+  dashboardHeroHint: { color: "#c9c2ad", textAlign: "right", fontSize: 12, lineHeight: 21 },
+  metricRow: { flexDirection: "row-reverse", gap: 10 },
+  metricCard: { flex: 1, backgroundColor: "#151515", borderWidth: 1, borderColor: "#34312a", borderRadius: 15, padding: 15, gap: 8 },
+  metricLabel: { color: "#aaa69b", textAlign: "right", fontSize: 12 },
+  metricValue: { color: "#f0d47a", textAlign: "right", fontSize: 20, fontWeight: "800" },
+  warningText: { color: "#d4b96d", textAlign: "right", fontSize: 11, lineHeight: 19 },
+  sectionTitle: { color: "#f0d47a", fontSize: 24, fontWeight: "800", textAlign: "right" },
+  watchlistInput: { minHeight: 50, borderWidth: 1, borderColor: "#5a4a27", borderRadius: 11, paddingHorizontal: 13, color: "#f0eadb", backgroundColor: "#0b0b0b", textAlign: "right" },
+  watchlistRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#302d26" },
+  watchlistPreviewRow: { flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 7 },
+  watchlistSymbol: { color: "#f0eadb", fontSize: 16, fontWeight: "800", textAlign: "right" },
+  watchlistMeta: { color: "#8e8a80", fontSize: 11 },
+  removeButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 8, paddingVertical: 7, paddingHorizontal: 12 },
+  removeButtonText: { color: "#e28b79", fontSize: 12, fontWeight: "700" },
+  secondaryButton: { borderWidth: 1, borderColor: "#9b7e36", borderRadius: 11, padding: 13, alignItems: "center", marginTop: 5 },
+  secondaryButtonText: { color: "#e5c76c", fontWeight: "800" },
+  emptyText: { color: "#aaa69b", textAlign: "right", paddingVertical: 18 },
   safe: { flex: 1, backgroundColor: "#090909" },
   container: { padding: 22, paddingTop: 34, gap: 16 },
   eyebrow: { color: "#b99b43", fontSize: 11, letterSpacing: 2, textAlign: "center" },
