@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.2.0";
+const APP_VERSION = "0.2.2";
 
 type Probe = {
   source: string;
