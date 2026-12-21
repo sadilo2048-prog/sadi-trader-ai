@@ -14,7 +14,7 @@ export function runVersionSelfChecks(appVersion: string, build: BuildInfo): Vers
   const results: VersionCheckResult[] = [];
   const add = (id: string, title: string, ok: boolean, details: string) => results.push({ id, title, status: ok ? "passed" : "failed", details });
   add("version", "هماهنگی نسخه برنامه و اطلاعات ساخت", appVersion === build.version && build.versionCode > 0, `App ${appVersion} / Build ${build.version} / code ${build.versionCode}`);
-  add("identity", "وجود شناسه یکتای ساخت", /^[0-9a-f]{40}$/i.test(build.commit) && /^\\d+$/.test(build.runId) && Number.isFinite(Date.parse(build.builtAt)), `commit=${build.commit}; run=${build.runId}; time=${build.builtAt}`);
+  add("identity", "وجود شناسه یکتای ساخت", /^[0-9a-f]{40}$/i.test(build.commit) && /^\d+$/.test(build.runId) && Number.isFinite(Date.parse(build.builtAt)), `commit=${build.commit}; run=${build.runId}; time=${build.builtAt}`);
   add("manifest", "ثبت فهرست تغییرات همین نسخه", build.features.length > 0, `Feature entries: ${build.features.length}`);
   const change = calculateSymbolChange(sampleRow);
   add("symbol-math", "محاسبه تغییر قیمت نماد", change === 5, `Expected 5%; received ${change}`);
@@ -39,5 +39,5 @@ export function formatVersionReport(appVersion: string, build: BuildInfo, checks
     "Included changes:", ...build.features.map((feature) => `- ${feature}`), "",
     ...checks.map((item) => `${item.status.toUpperCase()} | ${item.title} | ${item.details}`), "",
     "Manual device UI checks still require user confirmation. This report does not prove market-data freshness and does not place orders.",
-  ].join("\\n");
+  ].join("\n");
 }

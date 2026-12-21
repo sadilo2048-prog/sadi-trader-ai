@@ -13,7 +13,7 @@ export function filterMarketSymbols(rows: MarketWatchNormalizedRow[], query: str
     .replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[ۀة]/g, "ه")
     .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
     .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-    .replace(/[\\s\\u200c\\u200d._-]+/g, "").toLowerCase();
+    .replace(/[\s\u200c\u200d._-]+/g, "").toLowerCase();
   const normalizedQuery = normalize(query);
   if (!normalizedQuery) return rows.filter((row) => row.symbol.length > 0 && row.hasAnyPrice);
   return rows.filter((row) => row.symbol.length > 0 && row.hasAnyPrice &&
