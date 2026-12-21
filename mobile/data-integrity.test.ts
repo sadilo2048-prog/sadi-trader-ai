@@ -4,6 +4,7 @@ import {
   classifyMarketWatchInstrument,
   compareTseMarketWatch,
   verifyInstrumentIdentity,
+  summarizeSamplingTimestampEvidence,
 } from "./data-integrity";
 
 function assert(condition: boolean, message: string): void {
@@ -111,3 +112,27 @@ assert(assessSnapshotRecency("2026/12/20", "19:10:00", sourceMs + 16 * 60_000).s
 assert(assessSnapshotRecency("2026/12/20", "19:10:00", sourceMs - 5 * 60_000).status === "future", "future snapshot should be flagged");
 assert(assessSnapshotRecency("0", "19:10:00", sourceMs).status === "unknown", "invalid source date must remain unknown");
 console.log("Data integrity tests passed");
+
+
+const timestampEvidence = summarizeSamplingTimestampEvidence([
+  {
+    round: 1,
+    symbols: [
+      { normalized_symbol: "femeli", tse: { source_timestamp: { value: null, status: "not_provided" } }, tsetmc: { source_timestamp: { value: "20261221T090000+03:30", status: "candidate_unverified" } } },
+      { normalized_symbol: "khodro", tse: { source_timestamp: { value: null, status: "not_provided" } }, tsetmc: { source_timestamp: { value: null, status: "invalid_or_missing" } } },
+    ],
+  },
+  {
+    round: 2,
+    symbols: [
+      { normalized_symbol: "femeli", tse: { source_timestamp: { value: null, status: "not_provided" } }, tsetmc: { source_timestamp: { value: "20261221T090100+03:30", status: "candidate_unverified" } } },
+      { normalized_symbol: "khodro", tse: { source_timestamp: { value: null, status: "not_provided" } }, tsetmc: { source_timestamp: { value: null, status: "invalid_or_missing" } } },
+    ],
+  },
+]);
+assert(timestampEvidence.rounds === 2, "all sampling rounds should be counted");
+assert(timestampEvidence.sources.TSE.symbol_observations === 4, "TSE observations should include all symbols and rounds");
+assert(timestampEvidence.sources.TSE.missing === 4, "missing TSE timestamps should remain explicitly missing");
+assert(timestampEvidence.sources.TSETMC.candidate_unverified === 2, "unverified source timestamps should be counted separately");
+assert(timestampEvidence.sources.TSETMC.invalid === 2, "invalid TSETMC timestamps should be counted separately");
+assert(timestampEvidence.sources.TSETMC.symbols_with_advancing_candidate === 1, "timestamp progression should be counted per symbol without calling it verified freshness");
