@@ -35,4 +35,4 @@ jobs:
       - run: npm install
       - run: npx tsc --noEmit
       - name: Test MarketWatch normalization
-        run: npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-marketwatch-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts && node /tmp/sadi-marketwatch-tests/marketwatch.test.js && node /tmp/sadi-marketwatch-tests/data-integrity.test.js && node /tmp/sadi-marketwatch-tests/watchlist.test.js
+        run: npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-marketwatch-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts && node /tmp/sadi-marketwatch-tests/marketwatch.test.js && node /tmp/sadi-marketwatch-tests/data-integrity.test.js && node /tmp/sadi-marketwatch-tests/watchlist.test.js && node /tmp/sadi-marketwatch-tests/symbol-detail.test.js

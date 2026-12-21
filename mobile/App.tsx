@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
+import { calculateSymbolChange } from "./symbol-detail";
 import { assessIranMarketSession } from "./market-session";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
 import {
@@ -17,7 +18,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 
 type Probe = {
   source: string;
@@ -92,6 +93,11 @@ function numericValue(input: unknown): number | null {
   if (!normalized || normalized === "-" || normalized === "—") return null;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatMarketNumber(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "ناموجود";
+  return new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(value);
 }
 
 function inspectTemporalFields(rows: unknown[]): string[] {
@@ -932,7 +938,10 @@ export default function App() {
   const [samplingStatus, setSamplingStatus] = useState("");
   const [samplingReport, setSamplingReport] = useState("");
   const [samplingSummary, setSamplingSummary] = useState("");
-  const [activeTab, setActiveTab] = useState<"dashboard" | "watchlist" | "diagnostics">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "watchlist" | "symbols" | "diagnostics">("dashboard");
+  const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
+  const [symbolQuery, setSymbolQuery] = useState("");
+  const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
@@ -1169,6 +1178,12 @@ export default function App() {
     setLoading(true);
     setResults([]);
     const checked = await Promise.all(SOURCES.map(probeSource));
+    const marketWatchSnapshot = checked.find((item) => item.endpoint.includes("GetMarketWatch"));
+    const normalizedSymbolRows = marketWatchSnapshot?.status === "reachable" && Array.isArray(marketWatchSnapshot.comparison_rows)
+      ? normalizeMarketWatchRows(marketWatchSnapshot.comparison_rows)
+      : [];
+    setMarketRows(normalizedSymbolRows);
+    setSelectedSymbol(null);
     const auxiliaryTimeDiagnostics = await probeAuxiliaryTimeEndpoints();
     const tseProbe = checked.find((item) => item.endpoint.includes("MarketWatchCash"));
     if (tseProbe) {
@@ -1384,6 +1399,14 @@ export default function App() {
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === "symbols" }}
+            onPress={() => { setSelectedSymbol(null); setActiveTab("symbols"); }}
+            style={[styles.tab, activeTab === "symbols" && styles.activeTab]}
+          >
+            <Text style={[styles.tabText, activeTab === "symbols" && styles.activeTabText]}>نمادها</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
             accessibilityState={{ selected: activeTab === "diagnostics" }}
             onPress={() => setActiveTab("diagnostics")}
             style={[styles.tab, activeTab === "diagnostics" && styles.activeTab]}
@@ -1507,6 +1530,119 @@ export default function App() {
               )}
               <Text style={styles.warningText}>واچ‌لیست فقط روی همین دستگاه ذخیره می‌شود؛ هنوز به قیمت‌ها یا داده‌های زنده متصل نیست.</Text>
             </View>
+          </View>
+        ) : activeTab === "symbols" ? (
+          <View style={styles.screen}>
+            <Text style={styles.eyebrow}>MARKET SYMBOL EXPLORER</Text>
+            <Text style={styles.sectionTitle}>بررسی نمادها</Text>
+            {selectedSymbol ? (
+              <>
+                <TouchableOpacity accessibilityRole="button" onPress={() => setSelectedSymbol(null)} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryButtonText}>بازگشت به فهرست نمادها</Text>
+                </TouchableOpacity>
+                <View style={styles.dashboardHero}>
+                  <Text style={styles.dashboardHeroLabel}>نماد انتخاب‌شده</Text>
+                  <Text style={styles.dashboardHeroValue}>{selectedSymbol.symbol}</Text>
+                  <Text style={styles.dashboardHeroHint}>{selectedSymbol.description || "شرح ابزار در منبع موجود نیست"}</Text>
+                  <Text style={styles.dashboardHeroHint}>منبع: دیده‌بان آزمایشی TSETMC · تازگی داده: نامشخص</Text>
+                </View>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>قیمت‌ها</Text>
+                  <View style={styles.symbolMetricRow}>
+                    <Text style={styles.symbolMetricValue}>{formatMarketNumber(selectedSymbol.last)}</Text>
+                    <Text style={styles.symbolMetricLabel}>آخرین معامله</Text>
+                  </View>
+                  <View style={styles.symbolMetricRow}>
+                    <Text style={styles.symbolMetricValue}>{formatMarketNumber(selectedSymbol.close)}</Text>
+                    <Text style={styles.symbolMetricLabel}>قیمت پایانی</Text>
+                  </View>
+                  <View style={styles.symbolMetricRow}>
+                    <Text style={styles.symbolMetricValue}>{formatMarketNumber(selectedSymbol.yesterday)}</Text>
+                    <Text style={styles.symbolMetricLabel}>قیمت روز قبل</Text>
+                  </View>
+                  <View style={styles.symbolMetricRow}>
+                    <Text style={[styles.symbolMetricValue, calculateSymbolChange(selectedSymbol) === null ? styles.detail : calculateSymbolChange(selectedSymbol)! >= 0 ? styles.good : styles.bad]}>
+                      {calculateSymbolChange(selectedSymbol) === null ? "ناموجود" : `${formatMarketNumber(calculateSymbolChange(selectedSymbol))}٪`}
+                    </Text>
+                    <Text style={styles.symbolMetricLabel}>تغییر محاسبه‌شده نسبت به روز قبل</Text>
+                  </View>
+                </View>
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>دامنه و فعالیت</Text>
+                  {[
+                    ["اولین قیمت", selectedSymbol.first],
+                    ["کمترین قیمت", selectedSymbol.low],
+                    ["بیشترین قیمت", selectedSymbol.high],
+                    ["تعداد معاملات", selectedSymbol.tradeCount],
+                    ["حجم معاملات", selectedSymbol.volume],
+                    ["ارزش معاملات", selectedSymbol.turnover],
+                  ].map(([label, value]) => (
+                    <View key={String(label)} style={styles.symbolMetricRow}>
+                      <Text style={styles.symbolMetricValue}>{formatMarketNumber(typeof value === "number" ? value : null)}</Text>
+                      <Text style={styles.symbolMetricLabel}>{String(label)}</Text>
+                    </View>
+                  ))}
+                  {selectedSymbol.isin ? <Text style={styles.detail}>شناسه ISIN: {selectedSymbol.isin}</Text> : null}
+                </View>
+                <View style={styles.notice}>
+                  <Text style={styles.noticeTitle}>محدودیت اعتبار داده</Text>
+                  <Text style={styles.noticeText}>
+                    زمان دریافت گزارش، زمان منبع هر نماد نیست. برای این نماد timestamp معتبر و مستقل ثبت نشده؛ بنابراین تازگی داده نامشخص است. این صفحه توصیه خرید یا فروش تولید نمی‌کند.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const added = addWatchlistSymbol(watchlist, selectedSymbol.symbol);
+                    if (added.status === "added") { setWatchlist(added.symbols); setWatchlistStatus("نماد به واچ‌لیست اضافه شد."); }
+                    else if (added.status === "duplicate") setWatchlistStatus("این نماد از قبل در واچ‌لیست وجود دارد.");
+                    else setWatchlistStatus("نماد قابل افزودن نیست.");
+                    setActiveTab("watchlist");
+                  }}
+                  style={styles.button}
+                >
+                  <Text style={styles.buttonText}>افزودن نماد به واچ‌لیست</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={styles.subtitle}>فقط داده موجود در آخرین گزارش عیب‌یابی نمایش داده می‌شود؛ این صفحه دریافت تازه‌ای انجام نمی‌دهد.</Text>
+                <TextInput
+                  value={symbolQuery}
+                  onChangeText={setSymbolQuery}
+                  placeholder="جست‌وجوی نماد یا شرح ابزار"
+                  placeholderTextColor="#77736a"
+                  autoCorrect={false}
+                  textAlign="right"
+                  style={styles.watchlistInput}
+                />
+                {marketRows.length === 0 ? (
+                  <View style={styles.card}>
+                    <Text style={styles.emptyText}>هنوز داده نمادی در حافظه این نشست وجود ندارد.</Text>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => setActiveTab("diagnostics")} style={styles.button}>
+                      <Text style={styles.buttonText}>اجرای بررسی منابع در بخش عیب‌یابی</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.detail}>{marketRows.length} ردیف از آخرین پاسخ منبع آزمایشی · تازگی همه نمادها نامشخص</Text>
+                    {marketRows.filter((row) => row.symbol && row.hasAnyPrice && (!symbolQuery.trim() || normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery)) || normalizeTickerSymbol(row.description).includes(normalizeTickerSymbol(symbolQuery)))).slice(0, 150).map((row, index) => (
+                      <TouchableOpacity key={`${row.normalizedSymbol}-${index}`} accessibilityRole="button" onPress={() => setSelectedSymbol(row)} style={styles.symbolListRow}>
+                        <View style={styles.symbolListPriceBlock}>
+                          <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
+                          <Text style={styles.watchlistMeta}>{row.last !== null ? "آخرین" : "پایانی"}</Text>
+                        </View>
+                        <View style={styles.symbolListNameBlock}>
+                          <Text style={styles.watchlistSymbol}>{row.symbol}</Text>
+                          <Text style={styles.detail} numberOfLines={1}>{row.description || "شرح ناموجود"}</Text>
+                          <Text style={styles.watchlistMeta}>تازگی: نامشخص</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
           </View>
         ) : (
           <>
@@ -1686,6 +1822,13 @@ const styles = StyleSheet.create({
   watchlistPreviewRow: { flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 7 },
   watchlistSymbol: { color: "#f0eadb", fontSize: 16, fontWeight: "800", textAlign: "right" },
   watchlistMeta: { color: "#8e8a80", fontSize: 11 },
+  symbolListRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 13, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "#302d26", backgroundColor: "#111111", gap: 12 },
+  symbolListNameBlock: { flex: 1, alignItems: "flex-end", gap: 4 },
+  symbolListPriceBlock: { minWidth: 92, alignItems: "flex-start", gap: 3 },
+  symbolListPrice: { color: "#e5c76c", fontSize: 15, fontWeight: "800" },
+  symbolMetricRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#302d26", gap: 12 },
+  symbolMetricLabel: { color: "#aaa69b", fontSize: 12, textAlign: "right", flex: 1 },
+  symbolMetricValue: { color: "#eee7d5", fontSize: 13, fontWeight: "700", textAlign: "left" },
   removeButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 8, paddingVertical: 7, paddingHorizontal: 12 },
   removeButtonText: { color: "#e28b79", fontSize: 12, fontWeight: "700" },
   secondaryButton: { borderWidth: 1, borderColor: "#9b7e36", borderRadius: 11, padding: 13, alignItems: "center", marginTop: 5 },
