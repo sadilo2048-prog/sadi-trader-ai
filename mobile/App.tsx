@@ -814,7 +814,7 @@ function buildCompactSamplingSummary(report: Record<string, unknown>): string {
   for (let index = 1; index < snapshots.length; index += 1) {
     const previous = Array.isArray(snapshots[index - 1].symbols) ? snapshots[index - 1].symbols as Array<Record<string, unknown>> : [];
     const current = Array.isArray(snapshots[index].symbols) ? snapshots[index].symbols as Array<Record<string, unknown>> : [];
-    const previousMap = new Map(previous.map((item) => [String(item.normalized_symbol), item]));
+    const previousMap = new Map<string, Record<string, unknown>>(previous.map((item) => [String(item.normalized_symbol), item] as const));
     current.forEach((item) => {
       const symbol = String(item.normalized_symbol ?? "");
       const before = previousMap.get(symbol);
