@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
+import { assessIranMarketSession } from "./market-session";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
 import {
   ActivityIndicator,
@@ -14,7 +15,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.2.2";
+const APP_VERSION = "0.2.3";
 
 type Probe = {
   source: string;
@@ -803,10 +804,21 @@ function buildCompactSamplingSummary(report: Record<string, unknown>): string {
   const snapshots = Array.isArray(report.snapshots) ? report.snapshots as Array<Record<string, unknown>> : [];
   const symbols = Array.isArray(report.symbols_fixed_for_entire_run) ? report.symbols_fixed_for_entire_run as string[] : [];
   const generated = report.generated_at_utc ? new Date(String(report.generated_at_utc)).toLocaleString("fa-IR") : "نامشخص";
+  const session = report.market_session_assessment as Record<string, unknown> | undefined;
+  const sessionLabel = session
+    ? "وضعیت ساعت بازار: " + String(session.status_label ?? "نامشخص") + " · " + String(session.tehran_time ?? "زمان نامشخص")
+    : "";
   if (status !== "completed") {
     const failed = Array.isArray(report.failed_sources) ? (report.failed_sources as Array<Record<string, unknown>>).map((item) => String(item.source ?? "منبع") + ": " + String(item.status ?? "خطا") + " / HTTP " + String(item.http_status ?? "—")).join("؛ ") : "";
     const selection = report.selection_diagnostics as Record<string, unknown> | undefined;
-    return ["SADI TRADER AI | خلاصه آزمون ۵ دقیقه‌ای", "وضعیت: " + (status === "source_unavailable" ? "متوقف؛ منبع ناموفق" : status === "selection_failed" ? "متوقف؛ نماد مشترک کافی نبود" : status), selection ? "نماد مشترک: " + String(selection.common_unambiguous_symbols ?? 0) + " از ۲۰" : "", failed, "آزمون کامل اجرا نشد؛ این نتیجه اختلاف قیمت را اثبات نمی‌کند.", "زمان: " + generated].filter(Boolean).join("\n");
+    const stopReason = status === "source_unavailable"
+      ? "متوقف؛ منبع ناموفق"
+      : status === "selection_failed"
+        ? "متوقف؛ نماد مشترک کافی نبود"
+        : status === "symbol_set_changed"
+          ? "متوقف؛ مجموعه نمادهای ثابت تغییر کرد"
+          : status;
+    return ["SADI TRADER AI | خلاصه آزمون ۵ دقیقه‌ای", "وضعیت: " + stopReason + " · " + snapshots.length + " دور ثبت‌شده از ۶", "نمادهای ثابت مشترک: " + symbols.length, sessionLabel, selection ? "نماد مشترک: " + String(selection.common_unambiguous_symbols ?? 0) + " از ۲۰" : "", failed, "نتیجه: آزمون کامل نشد؛ از داده ناقص برای نتیجه‌گیری درباره تغییر یا اختلاف منابع استفاده نکنید.", "زمان: " + generated].filter(Boolean).join("\n");
   }
   const changed = { TSE: new Set<string>(), TSETMC: new Set<string>() };
   const changedFields = { TSE: 0, TSETMC: 0 };
@@ -834,8 +846,32 @@ function buildCompactSamplingSummary(report: Record<string, unknown>): string {
       });
     });
   }
+  const firstSymbols = Array.isArray(snapshots[0]?.symbols) ? snapshots[0].symbols as Array<Record<string, unknown>> : [];
+  const timestampCoverage = { TSE: 0, TSETMC: 0 };
+  firstSymbols.forEach((item) => {
+    (["TSE", "TSETMC"] as const).forEach((source) => {
+      const sourceData = item[source.toLowerCase()] as Record<string, unknown> | null;
+      const timestamp = sourceData?.source_timestamp as Record<string, unknown> | undefined;
+      if (timestamp?.status === "candidate_unverified") timestampCoverage[source] += 1;
+    });
+  });
   const errors = snapshots.flatMap((snapshot) => Array.isArray(snapshot.sources) ? snapshot.sources as Array<Record<string, unknown>> : []).filter((source) => source.status !== "ok");
-  return ["SADI TRADER AI | خلاصه آزمون ۵ دقیقه‌ای", "وضعیت: " + (snapshots.length === 6 ? "کامل؛ ۶ دور از ۶" : "ناقص؛ " + snapshots.length + " دور از ۶"), "نمادهای ثابت مشترک: " + symbols.length, "تغییر مشاهده‌شده TSE: " + changed.TSE.size + " نماد / " + changedFields.TSE + " مورد", "تغییر مشاهده‌شده TSETMC: " + changed.TSETMC.size + " نماد / " + changedFields.TSETMC + " مورد", "خطاهای منبع در دورها: " + errors.length, "نتیجه: تغییر پاسخ‌ها در بازه آزمون مشاهده شده؛ اختلاف بین دو منبع یا تازگی رسمی قیمت‌ها به‌تنهایی اثبات نمی‌شود.", "زمان: " + generated].join("\n");
+  const anyChanges = changedFields.TSE + changedFields.TSETMC > 0;
+  const resultLine = anyChanges
+    ? "نتیجه: در داده‌های نمونه طی آزمون تغییر مشاهده شد؛ این به‌تنهایی صحت قیمت یا timestamp رسمی را ثابت نمی‌کند."
+    : "نتیجه: در ۶ دور هیچ تغییر قابل‌مشاهده‌ای در فیلدهای نمونه ثبت نشد؛ این نه اثبات تازگی است و نه اثبات کهنگی داده.";
+  return [
+    "SADI TRADER AI | خلاصه آزمون ۵ دقیقه‌ای",
+    "وضعیت: کامل؛ " + snapshots.length + " دور از ۶",
+    "نمادهای ثابت مشترک: " + symbols.length,
+    "تغییر مشاهده‌شده TSE: " + changed.TSE.size + " نماد / " + changedFields.TSE + " مورد",
+    "تغییر مشاهده‌شده TSETMC: " + changed.TSETMC.size + " نماد / " + changedFields.TSETMC + " مورد",
+    "نامزد timestamp ردیفی (تأییدنشده): TSE " + timestampCoverage.TSE + " از ۲۰ · TSETMC " + timestampCoverage.TSETMC + " از ۲۰",
+    sessionLabel,
+    "خطاهای منبع در دورها: " + errors.length,
+    resultLine,
+    "زمان: " + generated,
+  ].filter(Boolean).join("\n");
 }
 
 function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" | "TSETMC") {
@@ -855,9 +891,33 @@ function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" 
         turnover: "qtc",
         trade_count: "ztt",
       };
-  return Object.fromEntries(
+  const values = Object.fromEntries(
     Object.entries(fields).map(([key, field]) => [key, samplingField(row, field)]),
   );
+  let sourceTimestamp: { value: string | null; status: string } = { value: null, status: "not_provided" };
+  if (source === "TSETMC") {
+    const rawDate = String(row.dEven ?? "").replace(/\\D/g, "");
+    const rawTime = String(row.hEven ?? "").replace(/\\D/g, "").padStart(6, "0");
+    const year = Number(rawDate.slice(0, 4));
+    const month = Number(rawDate.slice(4, 6));
+    const day = Number(rawDate.slice(6, 8));
+    const hour = Number(rawTime.slice(0, 2));
+    const minute = Number(rawTime.slice(2, 4));
+    const second = Number(rawTime.slice(4, 6));
+    const date = new Date(Date.UTC(year, month - 1, day));
+    const validDate = /^\\d{8}$/.test(rawDate) && month >= 1 && month <= 12 && day >= 1 &&
+      date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+    const validTime = /^\\d{6}$/.test(rawTime) && hour <= 23 && minute <= 59 && second <= 59;
+    if (validDate && validTime) {
+      sourceTimestamp = {
+        value: rawDate + "T" + rawTime + "+03:30",
+        status: "candidate_unverified",
+      };
+    } else {
+      sourceTimestamp = { value: null, status: "invalid_or_missing" };
+    }
+  }
+  return { ...values, source_timestamp: sourceTimestamp };
 }
 
 export default function App() {
@@ -884,8 +944,10 @@ export default function App() {
       fetchSamplingSource(marketSource),
     ]);
     const [firstTse, firstMarket] = firstPair;
+    const sessionAssessment = assessIranMarketSession(new Date());
     const report: Record<string, unknown> = {
       test: "paired_marketwatch_sampling",
+      market_session_assessment: sessionAssessment,
       app_version: APP_VERSION,
       generated_at_utc: new Date().toISOString(),
       duration_seconds: 300,
@@ -959,8 +1021,45 @@ export default function App() {
         ]);
       }
       const [tseResult, marketResult] = currentPair;
+      const failedRoundSources = currentPair.filter((source) => source.status !== "ok" || source.rows.length === 0);
+      if (failedRoundSources.length > 0) {
+        report.status = "source_unavailable";
+        report.error = "A source failed during paired sampling; incomplete rounds must not be interpreted as zero changes.";
+        report.failed_sources = failedRoundSources.map((source) => ({
+          source: source.source,
+          status: source.status,
+          http_status: source.http_status ?? null,
+          error: source.error ?? null,
+          record_count: source.record_count ?? 0,
+          failed_round: round + 1,
+        }));
+        report.snapshots = snapshots;
+        report.stopped_after_round = round;
+        report.completed_at_utc = new Date().toISOString();
+        const serialized = JSON.stringify(report, null, 2);
+        setSamplingReport(serialized);
+        setSamplingSummary(buildCompactSamplingSummary(report));
+        setSamplingStatus("آزمون متوقف شد؛ خطای منبع در یکی از دورها ثبت شد.");
+        setSampling(false);
+        return;
+      }
       const currentTseMap = uniqueSamplingRows(tseResult.rows, "instrumentName");
       const currentMarketMap = uniqueSamplingRows(marketResult.rows, "lva");
+      const missingSymbols = symbols.filter((symbol) => !currentTseMap.has(symbol) || !currentMarketMap.has(symbol));
+      if (missingSymbols.length > 0) {
+        report.status = "symbol_set_changed";
+        report.error = "One or more fixed symbols disappeared from a source during sampling.";
+        report.missing_symbols = missingSymbols;
+        report.snapshots = snapshots;
+        report.stopped_after_round = round;
+        report.completed_at_utc = new Date().toISOString();
+        const serialized = JSON.stringify(report, null, 2);
+        setSamplingReport(serialized);
+        setSamplingSummary(buildCompactSamplingSummary(report));
+        setSamplingStatus("آزمون متوقف شد؛ نمادهای ثابت در هر دو منبع حاضر نبودند.");
+        setSampling(false);
+        return;
+      }
       const symbolRows = symbols.map((symbol) => {
         const tseRow = currentTseMap.get(symbol);
         const marketRow = currentMarketMap.get(symbol);
