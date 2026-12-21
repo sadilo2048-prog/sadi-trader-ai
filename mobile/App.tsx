@@ -7,7 +7,7 @@ import { calculateSymbolChange } from "./symbol-detail";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
-import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, verifyInstrumentIdentity } from "./data-integrity";
+import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, summarizeSamplingTimestampEvidence, verifyInstrumentIdentity } from "./data-integrity";
 import {
   ActivityIndicator,
   SafeAreaView,
@@ -856,15 +856,9 @@ function buildCompactSamplingSummary(report: Record<string, unknown>): string {
       });
     });
   }
-  const firstSymbols = Array.isArray(snapshots[0]?.symbols) ? snapshots[0].symbols as Array<Record<string, unknown>> : [];
-  const timestampCoverage = { TSE: 0, TSETMC: 0 };
-  firstSymbols.forEach((item) => {
-    (["TSE", "TSETMC"] as const).forEach((source) => {
-      const sourceData = item[source.toLowerCase()] as Record<string, unknown> | null;
-      const timestamp = sourceData?.source_timestamp as Record<string, unknown> | undefined;
-      if (timestamp?.status === "candidate_unverified") timestampCoverage[source] += 1;
-    });
-  });
+  const timestampEvidence = summarizeSamplingTimestampEvidence(snapshots);
+  const tseTime = timestampEvidence.sources.TSE;
+  const tsetmcTime = timestampEvidence.sources.TSETMC;
   const errors = snapshots.flatMap((snapshot) => Array.isArray(snapshot.sources) ? snapshot.sources as Array<Record<string, unknown>> : []).filter((source) => source.status !== "ok");
   const anyChanges = changedFields.TSE + changedFields.TSETMC > 0;
   const resultLine = anyChanges
@@ -876,7 +870,8 @@ function buildCompactSamplingSummary(report: Record<string, unknown>): string {
     "نمادهای ثابت مشترک: " + symbols.length,
     "تغییر مشاهده‌شده TSE: " + changed.TSE.size + " نماد / " + changedFields.TSE + " مورد",
     "تغییر مشاهده‌شده TSETMC: " + changed.TSETMC.size + " نماد / " + changedFields.TSETMC + " مورد",
-    "نامزد timestamp ردیفی (تأییدنشده): TSE " + timestampCoverage.TSE + " از ۲۰ · TSETMC " + timestampCoverage.TSETMC + " از ۲۰",
+    "شواهد زمان منبع در کل دورها (تأییدنشده): TSE " + tseTime.candidate_unverified + "/" + tseTime.symbol_observations + " نامزد، " + tseTime.missing + " فاقد زمان؛ TSETMC " + tsetmcTime.candidate_unverified + "/" + tsetmcTime.symbol_observations + " نامزد، " + tsetmcTime.invalid + " نامعتبر/مفقود.",
+    "تغییر زمان نامزد در طول آزمون: TSE " + tseTime.symbols_with_advancing_candidate + " نماد؛ TSETMC " + tsetmcTime.symbols_with_advancing_candidate + " نماد. این تغییر نیز به‌تنهایی تازگی معتبر را ثابت نمی‌کند.",
     sessionLabel,
     "خطاهای منبع در دورها: " + errors.length,
     resultLine,
@@ -1158,6 +1153,7 @@ export default function App() {
 
     report.status = "completed";
     report.snapshots = snapshots;
+    report.timestamp_evidence = summarizeSamplingTimestampEvidence(snapshots);
     report.completed_at_utc = new Date().toISOString();
     const serialized = JSON.stringify(report, null, 2);
     setSamplingReport(serialized);
