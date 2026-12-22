@@ -34,7 +34,18 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npx tsc --noEmit
-      - name: Test MarketWatch normalization
-        run: npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-marketwatch-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts version-report.ts version-report.test.ts market-radar.ts market-radar.test.ts watchlist-insights.ts watchlist-insights.test.ts ai-context.ts ai-context.test.ts && node /tmp/sadi-marketwatch-tests/marketwatch.test.js && node /tmp/sadi-marketwatch-tests/data-integrity.test.js && node /tmp/sadi-marketwatch-tests/watchlist.test.js && node /tmp/sadi-marketwatch-tests/symbol-detail.test.js && node /tmp/sadi-marketwatch-tests/version-report.test.js && node /tmp/sadi-marketwatch-tests/market-radar.test.js && node /tmp/sadi-marketwatch-tests/watchlist-insights.test.js && node /tmp/sadi-marketwatch-tests/ai-context.test.js
+      - name: Test market, data integrity, watchlist, AI context, trade analysis and alert policy
+        run: |
+          npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-market-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts version-report.ts version-report.test.ts market-radar.ts market-radar.test.ts watchlist-insights.ts watchlist-insights.test.ts ai-context.ts ai-context.test.ts trade-analysis.ts trade-analysis.test.ts alert-policy.ts alert-policy.test.ts
+          node /tmp/sadi-market-tests/marketwatch.test.js
+          node /tmp/sadi-market-tests/data-integrity.test.js
+          node /tmp/sadi-market-tests/watchlist.test.js
+          node /tmp/sadi-market-tests/symbol-detail.test.js
+          node /tmp/sadi-market-tests/version-report.test.js
+          node /tmp/sadi-market-tests/market-radar.test.js
+          node /tmp/sadi-market-tests/watchlist-insights.test.js
+          node /tmp/sadi-market-tests/ai-context.test.js
+          node /tmp/sadi-market-tests/trade-analysis.test.js
+          node /tmp/sadi-market-tests/alert-policy.test.js
       - name: Verify generated build identity
         run: node scripts/generate-build-info.mjs && node scripts/generate-build-info.test.mjs

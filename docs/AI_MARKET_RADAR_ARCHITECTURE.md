@@ -1,0 +1,58 @@
+# SADI TRADER AI — AI Market Radar Architecture
+
+Status: experimental engineering foundation, not a validated trading system.
+Branch: `prototype/ai-market-radar-alerts-2026-12-23`
+
+## Product behavior
+
+The intended system is an offline-first Persian market assistant with online market-data refresh. Deterministic calculations own all prices, indicators, position sizing, scenario arithmetic and alert eligibility. A language model may explain evidence, compare reports and answer questions, but may not invent market observations or override data-quality gates.
+
+## Analysis horizons
+
+- Intraday: 1–2 trading days; requires fresh multi-source quotes and synchronized 1m/5m/15m candles.
+- Short swing: 3–7 trading days; requires fresh multi-source quotes and validated adjusted daily history.
+- Position swing: 1–4 weeks; requires fresh multi-source quotes and validated adjusted daily history.
+
+Every horizon must report entry zone, support, resistance, stop, staged targets, holding window, share sizing, fee/slippage-adjusted scenario values and loss at stop. These are conditional scenarios, not guaranteed returns or probability forecasts.
+
+## Fail-closed evidence gates
+
+An actionable candidate is blocked unless:
+- At least two independent sources agree on exact ISIN and fresh quote timestamps.
+- Price disagreement is at most 1% (configurable only after source-specific validation).
+- The required candle history is present and structurally valid.
+- Adjusted daily history is verified for multi-day horizons.
+- Order-book bid/ask and depth are available and valid.
+- Turnover and user risk/capital inputs are valid.
+
+A received-at timestamp on the phone or server is not a source timestamp. Missing, stale, future-dated, conflicting or ambiguous observations block actionable output.
+
+## Alert policy
+
+Buy and sell alerts have distinct semantic channels and sound mappings. Repeated alerts with the same symbol, side and evidence key are suppressed during a cooldown. Native Android notification channels, actual sound assets and push delivery are not yet wired in this phase.
+
+## Background operation
+
+A suspended Android app cannot be relied on for uninterrupted high-frequency polling. Continuous monitoring needs a reachable server-side scheduler, persistent data source, push delivery credentials and a tested notification route. Local background tasks are supplemental and OS-limited. Never claim background coverage until a device-locked test proves delivery.
+
+## Offline language model
+
+The app is Expo SDK 54 / React Native 0.81.5. A local GGUF runtime is not installed yet. Before choosing one, test Android native integration, ABI support, model license, Persian performance, RAM, thermal load, battery and startup latency on the target device. Until then, the deterministic engine and evidence-grounded assistant context are the AI foundation; do not claim a fully offline LLM is already running.
+
+## Agah boundary
+
+No official public account API has been verified. Browser/mobile automation must not bypass authentication, CAPTCHA, OTP, access controls or Agah terms. Prefer user-authorized exports or an approved read-only integration. Do not store broker passwords or place orders.
+
+## Validation before live alerts
+
+1. Confirm source schemas, instrument identity and timestamps from real trading sessions.
+2. Validate every field and unit against authoritative documentation and independent samples.
+3. Build point-in-time historical data and prevent look-ahead/survivorship bias.
+4. Backtest with fees, tax, spread, slippage, queue and fill constraints.
+5. Use walk-forward and out-of-sample validation; report expectancy, drawdown and regime breakdown.
+6. Paper-trade and compare intended vs executable fills.
+7. Only then enable candidate alerts; always retain a no-opportunity state.
+
+## Safety boundary
+
+Read-only market analysis only. No automatic broker orders. No guaranteed profit claims. No actionable signals from provisional attention rankings or unverified market snapshots.
