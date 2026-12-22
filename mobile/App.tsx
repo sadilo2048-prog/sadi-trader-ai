@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
@@ -1018,12 +1018,12 @@ export default function App() {
   const lagTabEventsRef = useRef<LagTabEvent[]>([]);
   const pendingTabRef = useRef<{ from: AppTab; to: AppTab; at: number } | null>(null);
 
-  const handleTabSelect = (nextTab: AppTab) => {
+  const handleTabSelect = useCallback((nextTab: AppTab) => {
     if (lagMonitoring && nextTab !== activeTab) {
       pendingTabRef.current = { from: activeTab, to: nextTab, at: Date.now() };
     }
     setActiveTab(nextTab);
-  };
+  }, [activeTab, lagMonitoring]);
 
   useEffect(() => {
     if (!lagMonitoring) return;
