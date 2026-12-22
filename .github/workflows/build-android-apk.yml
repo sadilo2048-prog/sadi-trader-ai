@@ -3,6 +3,12 @@ run-name: Build SADI TRADER AI 0.6.0 APK
 
 on:
   workflow_dispatch:
+    inputs:
+      source_branch:
+        description: "Branch containing the app source to build"
+        required: true
+        default: "prototype/ui-tab-navigation-optimization-2026-12-23"
+        type: string
 
 permissions:
   contents: read
@@ -11,8 +17,10 @@ jobs:
   build-standalone-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout prototype branch
+      - name: Checkout selected source branch
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
