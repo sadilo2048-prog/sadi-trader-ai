@@ -71,8 +71,8 @@ assert(rows[0].hasPositiveActivity && rows[0].activityStatus === "positive", "po
 assert(rows[5].last === 12345 && rows[5].lastSource === "pDrCotVal", "legacy last price must be fallback");
 assert(rows[5].close === 12000 && rows[5].closeSource === "pClosing", "legacy close must be fallback");
 assert(!rows[5].hasPositiveActivity && rows[5].activityStatus === "zero", "zero activity must not count as traded");
-assert(rows[5].hasAnyPrice && !rows[5].hasCurrentPrice, "reference price must not become a current quote");
-assert(!rows[5].hasPositiveActivity, "reference price alone must not imply trading");
+assert(rows[6].hasAnyPrice && !rows[6].hasCurrentPrice, "reference price must not become a current quote");
+assert(!rows[6].hasPositiveActivity, "reference price alone must not imply trading");
 assert(normalizeTickerSymbol("كالا ۱۲") === normalizeTickerSymbol("کالا12"), "Arabic/Persian letters, digits and spaces must normalize");
 const matched = matchMarketSymbols(["آ س پ", "فملی"], ["آس‌پ", "فملی", "نماد دیگر"]);
 assert(matched.matchedCount === 2, "normalized exact ticker matching must work");
