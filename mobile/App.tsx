@@ -1060,7 +1060,7 @@ export default function App() {
   const lagTabEventsRef = useRef<LagTabEvent[]>([]);
   const lagPageEventsRef = useRef<LagPageEvent[]>([]);
   const pendingTabRef = useRef<{ from: AppTab; to: AppTab; at: number } | null>(null);
-  const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null } | null>(null);
+  const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null; layoutAt: number | null } | null>(null);
   const activeTabRef = useRef<AppTab>(activeTab);
   activeTabRef.current = activeTab;
 
@@ -1068,7 +1068,7 @@ export default function App() {
     if (lagMonitoring && nextTab !== activeTab) {
       const requestedAt = Date.now();
       pendingTabRef.current = { from: activeTab, to: nextTab, at: requestedAt };
-      pendingPageRef.current = { from: activeTab, to: nextTab, at: requestedAt, eventIndex: null };
+      pendingPageRef.current = { from: activeTab, to: nextTab, at: requestedAt, eventIndex: null, layoutAt: null };
     }
     setActiveTab(nextTab);
   }, [activeTab, lagMonitoring]);
@@ -1122,34 +1122,37 @@ export default function App() {
         from: pagePending.from,
         requestedAt: new Date(pagePending.at).toISOString(),
         committedAt: new Date(committedAt).toISOString(),
-        layoutAt: null,
+        layoutAt: pagePending.layoutAt === null ? null : new Date(pagePending.layoutAt).toISOString(),
         firstFrameAt: null,
         requestToCommitMs: committedAt - pagePending.at,
-        requestToLayoutMs: null,
+        requestToLayoutMs: pagePending.layoutAt === null ? null : pagePending.layoutAt - pagePending.at,
         requestToFirstFrameMs: null,
       };
       lagPageEventsRef.current.push(pageEvent);
       pagePending.eventIndex = lagPageEventsRef.current.length - 1;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const firstFrameAt = Date.now();
+          pageEvent.firstFrameAt = new Date(firstFrameAt).toISOString();
+          pageEvent.requestToFirstFrameMs = firstFrameAt - pagePending.at;
+        });
+      });
     }
     pendingTabRef.current = null;
   }, [activeTab, lagMonitoring]);
 
   const handleSymbolsLayout = () => {
     const pending = pendingPageRef.current;
-    if (!lagMonitoring || !pending || pending.to !== "symbols" || pending.eventIndex === null) return;
-    const event = lagPageEventsRef.current[pending.eventIndex];
-    if (!event || event.layoutAt !== null) return;
+    if (!lagMonitoring || !pending || pending.to !== "symbols" || pending.layoutAt !== null) return;
     const layoutAt = Date.now();
-    event.layoutAt = new Date(layoutAt).toISOString();
-    event.requestToLayoutMs = layoutAt - pending.at;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const firstFrameAt = Date.now();
-        event.firstFrameAt = new Date(firstFrameAt).toISOString();
-        event.requestToFirstFrameMs = firstFrameAt - pending.at;
-        if (pendingPageRef.current === pending) pendingPageRef.current = null;
-      });
-    });
+    pending.layoutAt = layoutAt;
+    if (pending.eventIndex !== null) {
+      const event = lagPageEventsRef.current[pending.eventIndex];
+      if (event) {
+        event.layoutAt = new Date(layoutAt).toISOString();
+        event.requestToLayoutMs = layoutAt - pending.at;
+      }
+    }
   };
 
   const startLagMonitoring = () => {
