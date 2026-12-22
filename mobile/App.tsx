@@ -977,6 +977,7 @@ export default function App() {
   const [symbolFilter, setSymbolFilter] = useState<"all" | "active" | "gainers" | "losers" | "inactive">("all");
   const [radarMode, setRadarMode] = useState<"intraday" | "swing">("intraday");
   const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
+  const [visibleSymbolCount, setVisibleSymbolCount] = useState(30);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
@@ -1450,6 +1451,10 @@ export default function App() {
     [attentionItems, symbolFilter, normalizedSymbolQuery],
   );
 
+  useEffect(() => {
+    setVisibleSymbolCount(30);
+  }, [symbolFilter, normalizedSymbolQuery]);
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
@@ -1716,7 +1721,7 @@ export default function App() {
                         ? "برای رتبه‌بندی درون‌روزی کامل، داده معتبر ۱، ۵ و ۱۵ دقیقه‌ای، VWAP و دفتر سفارش لازم است."
                         : "برای رتبه‌بندی چندروزه، تاریخچه روزانه معتبر، ATR، حمایت/مقاومت و داده تعدیل‌شده لازم است."}</Text>
                     </View>
-                    {visibleAttentionItems.map(({ row, score, rank, dailyChangePct, reasons }, index) => (
+                    {visibleAttentionItems.slice(0, visibleSymbolCount).map(({ row, score, rank, dailyChangePct, reasons }, index) => (
                       <TouchableOpacity key={`${row.normalizedSymbol}-${index}`} accessibilityRole="button" onPress={() => setSelectedSymbol(row)} style={styles.symbolListRow}>
                         <View style={styles.symbolListPriceBlock}>
                           <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
@@ -1732,6 +1737,17 @@ export default function App() {
                         </View>
                       </TouchableOpacity>
                     ))}
+                    {visibleSymbolCount < visibleAttentionItems.length ? (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => setVisibleSymbolCount((count) => Math.min(count + 30, visibleAttentionItems.length))}
+                        style={styles.secondaryButton}
+                      >
+                        <Text style={styles.secondaryButtonText}>
+                          نمایش ۳۰ نماد دیگر ({visibleAttentionItems.length - visibleSymbolCount} باقی‌مانده)
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </>
                 )}
               </>
