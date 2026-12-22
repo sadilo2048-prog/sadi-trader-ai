@@ -37,11 +37,33 @@ const ATTENTION_WEIGHTS: Record<MarketAttentionMetric, number> = {
   absoluteDailyChange: 0.15,
 };
 
-function percentileRank(value: number, values: number[]): number {
-  if (values.length <= 1) return 0.5;
-  const below = values.filter((candidate) => candidate < value).length;
-  const equal = values.filter((candidate) => candidate === value).length;
-  return (below + (equal - 1) / 2) / (values.length - 1);
+function lowerBound(values: number[], target: number): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (values[middle] < target) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function upperBound(values: number[], target: number): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (values[middle] <= target) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function percentileRankSorted(value: number, sortedValues: number[]): number {
+  if (sortedValues.length <= 1) return 0.5;
+  const below = lowerBound(sortedValues, value);
+  const equal = upperBound(sortedValues, value) - below;
+  return (below + (equal - 1) / 2) / (sortedValues.length - 1);
 }
 
 function metricValue(row: MarketWatchNormalizedRow, metric: MarketAttentionMetric): number | null {
@@ -60,26 +82,43 @@ function metricValue(row: MarketWatchNormalizedRow, metric: MarketAttentionMetri
  */
 export function rankMarketAttention(rows: MarketWatchNormalizedRow[]): MarketAttentionItem[] {
   const namedRows = rows.filter((row) => row.symbol.trim().length > 0);
-  const metrics = (Object.keys(ATTENTION_WEIGHTS) as MarketAttentionMetric[]).map((metric) => {
-    const values = namedRows
-      .map((row) => metricValue(row, metric))
-      .filter((value): value is number => value !== null);
-    return { metric, values };
+  const preparedRows = namedRows.map((row) => {
+    const dailyChangePct = calculateSymbolChange(row);
+    return {
+      row,
+      dailyChangePct,
+      metricValues: {
+        turnover: row.turnover !== null && Number.isFinite(row.turnover) && row.turnover >= 0 ? row.turnover : null,
+        volume: row.volume !== null && Number.isFinite(row.volume) && row.volume >= 0 ? row.volume : null,
+        tradeCount: row.tradeCount !== null && Number.isFinite(row.tradeCount) && row.tradeCount >= 0 ? row.tradeCount : null,
+        absoluteDailyChange: dailyChangePct === null ? null : Math.abs(dailyChangePct),
+      } satisfies Record<MarketAttentionMetric, number | null>,
+    };
   });
 
-  const ranked = namedRows.map((row) => {
+  const metrics = (Object.keys(ATTENTION_WEIGHTS) as MarketAttentionMetric[]).map((metric) => ({
+    metric,
+    values: preparedRows
+      .map((entry) => entry.metricValues[metric])
+      .filter((value): value is number => value !== null)
+      .sort((a, b) => a - b),
+  }));
+
+  const ranked = preparedRows.map(({ row, dailyChangePct, metricValues }) => {
     let weightedTotal = 0;
     let availableWeight = 0;
+    let availableMetrics = 0;
     const reasons: string[] = [];
-    const dailyChangePct = calculateSymbolChange(row);
 
     metrics.forEach(({ metric, values }) => {
-      const value = metricValue(row, metric);
+      const value = metricValues[metric];
       if (value === null || values.length === 0) return;
+      availableMetrics += 1;
+      const percentile = percentileRankSorted(value, values);
       const weight = ATTENTION_WEIGHTS[metric];
-      weightedTotal += percentileRank(value, values) * weight;
+      weightedTotal += percentile * weight;
       availableWeight += weight;
-      if (value > 0 && percentileRank(value, values) >= 0.7) {
+      if (value > 0 && percentile >= 0.7) {
         reasons.push(
           metric === "turnover" ? "ارزش معاملات در بخش بالای فهرست" :
           metric === "volume" ? "حجم معاملات در بخش بالای فهرست" :
@@ -89,7 +128,6 @@ export function rankMarketAttention(rows: MarketWatchNormalizedRow[]): MarketAtt
       }
     });
 
-    const availableMetrics = metrics.filter(({ metric }) => metricValue(row, metric) !== null).length;
     const score = availableMetrics >= 2 && availableWeight > 0
       ? Math.round((weightedTotal / availableWeight) * 100)
       : null;
