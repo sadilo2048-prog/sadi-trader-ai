@@ -23,6 +23,36 @@ import {
 
 const APP_VERSION = "0.6.0";
 
+type AppTab = "dashboard" | "watchlist" | "symbols" | "diagnostics" | "version";
+
+const TabNavigation = React.memo(function TabNavigation(props: {
+  activeTab: AppTab;
+  onSelect: (tab: AppTab) => void;
+  onResetSelectedSymbol: (value: null) => void;
+}) {
+  const { activeTab, onSelect, onResetSelectedSymbol } = props;
+  return (
+    <View style={styles.tabs}>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "dashboard" }} onPress={() => onSelect("dashboard")} style={[styles.tab, activeTab === "dashboard" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "dashboard" && styles.activeTabText]}>داشبورد</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "watchlist" }} onPress={() => onSelect("watchlist")} style={[styles.tab, activeTab === "watchlist" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "watchlist" && styles.activeTabText]}>واچ‌لیست</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "symbols" }} onPress={() => { onResetSelectedSymbol(null); onSelect("symbols"); }} style={[styles.tab, activeTab === "symbols" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "symbols" && styles.activeTabText]}>نمادها</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "version" }} onPress={() => onSelect("version")} style={[styles.tab, activeTab === "version" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "version" && styles.activeTabText]}>نسخه</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "diagnostics" }} onPress={() => onSelect("diagnostics")} style={[styles.tab, activeTab === "diagnostics" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "diagnostics" && styles.activeTabText]}>عیب‌یابی</Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
+
 type Probe = {
   source: string;
   endpoint: string;
@@ -936,7 +966,7 @@ export default function App() {
   const [samplingStatus, setSamplingStatus] = useState("");
   const [samplingReport, setSamplingReport] = useState("");
   const [samplingSummary, setSamplingSummary] = useState("");
-  const [activeTab, setActiveTab] = useState<"dashboard" | "watchlist" | "symbols" | "diagnostics" | "version">("dashboard");
+  const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
   const [versionReportStatus, setVersionReportStatus] = useState("");
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
@@ -1424,48 +1454,7 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
       <View style={styles.container}>
-        <View style={styles.tabs}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeTab === "dashboard" }}
-            onPress={() => setActiveTab("dashboard")}
-            style={[styles.tab, activeTab === "dashboard" && styles.activeTab]}
-          >
-            <Text style={[styles.tabText, activeTab === "dashboard" && styles.activeTabText]}>داشبورد</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeTab === "watchlist" }}
-            onPress={() => setActiveTab("watchlist")}
-            style={[styles.tab, activeTab === "watchlist" && styles.activeTab]}
-          >
-            <Text style={[styles.tabText, activeTab === "watchlist" && styles.activeTabText]}>واچ‌لیست</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeTab === "symbols" }}
-            onPress={() => { setSelectedSymbol(null); setActiveTab("symbols"); }}
-            style={[styles.tab, activeTab === "symbols" && styles.activeTab]}
-          >
-            <Text style={[styles.tabText, activeTab === "symbols" && styles.activeTabText]}>نمادها</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeTab === "version" }}
-            onPress={() => setActiveTab("version")}
-            style={[styles.tab, activeTab === "version" && styles.activeTab]}
-          >
-            <Text style={[styles.tabText, activeTab === "version" && styles.activeTabText]}>نسخه</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityState={{ selected: activeTab === "diagnostics" }}
-            onPress={() => setActiveTab("diagnostics")}
-            style={[styles.tab, activeTab === "diagnostics" && styles.activeTab]}
-          >
-            <Text style={[styles.tabText, activeTab === "diagnostics" && styles.activeTabText]}>عیب‌یابی</Text>
-          </TouchableOpacity>
-        </View>
+        <TabNavigation activeTab={activeTab} onSelect={setActiveTab} onResetSelectedSymbol={setSelectedSymbol} />
 
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
         {activeTab === "dashboard" ? (
