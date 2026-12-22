@@ -82,3 +82,49 @@ def test_invalid_instrument_codes_are_rejected():
     for value in ("", "123;drop", "../123", "123abc", "-123"):
         with pytest.raises(ValueError):
             validate_ins_code(value)
+
+
+@pytest.mark.asyncio
+async def test_daily_history_normalizes_ohlcv_and_marks_adjustment_unverified():
+    async def handler(request):
+        return httpx.Response(200, json={"closingPriceDaily": [{
+            "insCode": "12345", "dEven": 20261223, "hEven": 93105,
+            "priceFirst": 100, "priceMax": 110, "priceMin": 95, "pClosing": 105,
+            "qTotTran5J": 1000, "qTotCap": 105000, "zTotTran": 10,
+        }, {"insCode": "99999", "priceFirst": 1, "priceMax": 2, "priceMin": 1, "pClosing": 2, "qTotTran5J": 1}]})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        from app.market_data import fetch_instrument_history
+        result = await fetch_instrument_history("12345", 60, client)
+    assert result["status"] == "reachable"
+    assert result["valid_count"] == 1
+    assert result["candles"][0]["open"] == 100
+    assert result["candles"][0]["close"] == 105
+    assert result["adjusted_history_verified"] is False
+    assert result["trade_signals_allowed"] is False
+
+
+@pytest.mark.asyncio
+async def test_client_type_is_volume_not_cash_flow_and_freshness_unknown():
+    async def handler(request):
+        return httpx.Response(200, json={"clientType": {
+            "buy_I_Volume": 1000, "buy_N_Volume": 500,
+            "sell_I_Volume": 600, "sell_N_Volume": 900,
+            "buy_CountI": 20, "buy_CountN": 2,
+            "sell_CountI": 15, "sell_CountN": 3,
+        }})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        from app.market_data import fetch_instrument_client_type
+        result = await fetch_instrument_client_type("12345", client)
+    assert result["status"] == "reachable"
+    assert result["individual_net_volume"] == 400
+    assert result["non_individual_net_volume"] == -400
+    assert result["freshness"] == "unknown"
+    assert result["trade_signals_allowed"] is False
+
+
+def test_history_days_are_bounded():
+    from app.market_data import validate_history_days
+    assert validate_history_days(120) == 120
+    for days in (0, -1, 1501, True):
+        with pytest.raises(ValueError):
+            validate_history_days(days)

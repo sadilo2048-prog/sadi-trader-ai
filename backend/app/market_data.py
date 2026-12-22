@@ -218,3 +218,153 @@ async def fetch_instrument_snapshot(
     finally:
         if owns_client:
             await client.aclose()
+
+
+def validate_history_days(days: int) -> int:
+    if isinstance(days, bool) or not isinstance(days, int) or days < 1 or days > 1500:
+        raise ValueError("days must be an integer between 1 and 1500")
+    return days
+
+
+def _normalize_daily_history(payload: Any, requested_code: str) -> dict[str, Any]:
+    rows = _unwrap(payload, "closingPriceDaily")
+    if not isinstance(rows, list):
+        return {"status": "schema_unrecognized", "candles": [], "raw_field_names": []}
+    candles: list[dict[str, Any]] = []
+    observed: set[str] = set()
+    rejected = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            rejected += 1
+            continue
+        observed.update(row.keys())
+        actual_code = str(row.get("insCode") or "").strip()
+        if actual_code and actual_code != requested_code:
+            rejected += 1
+            continue
+        opened = _field(row, "priceFirst")
+        high = _field(row, "priceMax")
+        low = _field(row, "priceMin")
+        close = _field(row, "pClosing")
+        volume = _field(row, "qTotTran5J")
+        if not all(value is not None and value > 0 for value in (opened, high, low, close)) or volume is None or volume < 0:
+            rejected += 1
+            continue
+        if high < max(opened, close, low) or low > min(opened, close, high):
+            rejected += 1
+            continue
+        timestamp = _timestamp_candidate(row)
+        candles.append({
+            "timestamp_candidate": timestamp["value"],
+            "timestamp_status": timestamp["status"],
+            "open": opened,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": volume,
+            "turnover": _field(row, "qTotCap"),
+            "trade_count": _field(row, "zTotTran"),
+            "instrument_code": actual_code or None,
+        })
+    return {
+        "status": "reachable" if candles else ("empty" if not rows else "no_valid_rows"),
+        "candles": candles,
+        "valid_count": len(candles),
+        "rejected_count": rejected,
+        "raw_field_names": sorted(observed)[:80],
+        "adjusted_history_verified": False,
+        "notes": [
+            "This endpoint is unadjusted daily history; do not use it as adjusted history across corporate actions.",
+            "Event timestamps remain candidate_unverified until independently validated.",
+        ],
+    }
+
+
+def _normalize_client_type(payload: Any) -> dict[str, Any]:
+    row = _unwrap(payload, "clientType")
+    if not isinstance(row, dict):
+        return {"status": "schema_unrecognized", "source_timestamp": None, "raw_field_names": []}
+    fields = {
+        "individual_buy_volume": _field(row, "buy_I_Volume"),
+        "non_individual_buy_volume": _field(row, "buy_N_Volume"),
+        "individual_sell_volume": _field(row, "sell_I_Volume"),
+        "non_individual_sell_volume": _field(row, "sell_N_Volume"),
+        "individual_buy_count": _field(row, "buy_CountI"),
+        "non_individual_buy_count": _field(row, "buy_CountN"),
+        "individual_sell_count": _field(row, "sell_CountI"),
+        "non_individual_sell_count": _field(row, "sell_CountN"),
+    }
+    required = ("individual_buy_volume", "individual_sell_volume")
+    if any(fields[key] is None or fields[key] < 0 for key in required):
+        return {"status": "schema_unrecognized", "source_timestamp": None, "raw_field_names": sorted(row.keys())[:80]}
+    fields["individual_net_volume"] = fields["individual_buy_volume"] - fields["individual_sell_volume"]
+    if fields["non_individual_buy_volume"] is not None and fields["non_individual_sell_volume"] is not None:
+        fields["non_individual_net_volume"] = fields["non_individual_buy_volume"] - fields["non_individual_sell_volume"]
+    return {
+        "status": "reachable",
+        **fields,
+        "source_timestamp": None,
+        "freshness": "unknown",
+        "raw_field_names": sorted(row.keys())[:80],
+        "notes": [
+            "Buy/sell volume is not money flow; do not label it as cash flow without verified price weighting.",
+            "No source timestamp was verified in this response; freshness remains unknown.",
+        ],
+    }
+
+
+async def fetch_instrument_history(
+    ins_code: str, days: int = 120, client: httpx.AsyncClient | None = None
+) -> dict[str, Any]:
+    code = validate_ins_code(ins_code)
+    limit = validate_history_days(days)
+    owns_client = client is None
+    if client is None:
+        client = httpx.AsyncClient(headers=HEADERS, timeout=TIMEOUT, follow_redirects=True)
+    try:
+        result = await _fetch_json(client, f"{BASE_URL}/ClosingPrice/GetClosingPriceDailyList/{code}/{limit}")
+        payload = result.pop("payload", None)
+        normalized = _normalize_daily_history(payload, code) if result["status"] == "received" else {
+            "status": result["status"], "candles": [], "valid_count": 0, "rejected_count": 0,
+            "adjusted_history_verified": False,
+        }
+        return {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "source": "TSETMC CDN (unofficial public endpoint)",
+            "ins_code": code,
+            "requested_days": limit,
+            "transport": result,
+            **normalized,
+            "trade_signals_allowed": False,
+            "read_only": True,
+        }
+    finally:
+        if owns_client:
+            await client.aclose()
+
+
+async def fetch_instrument_client_type(
+    ins_code: str, client: httpx.AsyncClient | None = None
+) -> dict[str, Any]:
+    code = validate_ins_code(ins_code)
+    owns_client = client is None
+    if client is None:
+        client = httpx.AsyncClient(headers=HEADERS, timeout=TIMEOUT, follow_redirects=True)
+    try:
+        result = await _fetch_json(client, f"{BASE_URL}/ClientType/GetClientType/{code}/1/0")
+        payload = result.pop("payload", None)
+        normalized = _normalize_client_type(payload) if result["status"] == "received" else {
+            "status": result["status"], "source_timestamp": None, "freshness": "unknown",
+        }
+        return {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "source": "TSETMC CDN (unofficial public endpoint)",
+            "ins_code": code,
+            "transport": result,
+            **normalized,
+            "trade_signals_allowed": False,
+            "read_only": True,
+        }
+    finally:
+        if owns_client:
+            await client.aclose()
