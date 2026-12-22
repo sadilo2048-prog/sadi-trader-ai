@@ -44,7 +44,7 @@ const DEFAULT_THRESHOLDS: MarketRegimeThresholds = {
   maxBreadthAgeMs: 30 * 60_000,
   maxTurnoverAgeMs: 30 * 60_000,
   highAtrPct: 4,
-  highRealizedVolatilityPct: 5,
+  highRealizedVolatilityPct: 30,
   bullishBreadthPct: 55,
   bearishBreadthPct: 45,
 };

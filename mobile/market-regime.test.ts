@@ -40,4 +40,6 @@ const bearish = assessMarketRegime(base({
 assert(bearish.regime === "bearish" && !bearish.allowNewCandidates, "bearish trend and breadth should block new candidates");
 const zeroBreadth = assessMarketRegime(base({ advances: 0, declines: 0, unchanged: 0 }));
 assert(zeroBreadth.regime === "unknown", "zero total breadth must be rejected");
+const highVol = assessMarketRegime(base(), { highAtrPct: 1 });
+assert(highVol.regime === "high_volatility" && !highVol.allowNewCandidates, "high volatility must veto new candidates");
 console.log("Market regime tests passed");
