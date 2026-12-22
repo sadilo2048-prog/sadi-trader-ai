@@ -82,3 +82,12 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 - Outputs hold / partial-risk-reduction review / exit review / blocked; calculates estimated net P&L after modeled transaction costs. Every result is manual-only; no broker order submission or modification exists.
 - Stale/missing quote, invalid position, missing candle history, unknown market regime or invalid cost inputs block the review.
 - Added tests for target-one trim, hard-stop exit, stale quote block and identity block.
+
+
+## Evidence-grounded assistant prompt — 2026-12-23
+
+- Added `mobile/ai-assistant-prompt.ts` to build Persian system/user messages for a local or optional remote language model.
+- The system instructions prohibit invented quotes, timestamps, indicators, probabilities, news and trade signals; require separation of observed facts/calculations/assumptions; force abstention on stale, conflicting or unverified evidence; and prohibit broker order execution.
+- External market/source text is passed as JSON data in the user message, not inserted into system instructions.
+- Added tests for grounding, limitations propagation, empty and oversized questions.
+- Candidate offline model for evaluation: `ggml-org/Qwen3-1.7B-GGUF:Q4_K_M` (about 1.28 GB, Apache-2.0, multilingual 100+ languages). This is only a candidate, not installed or tested. `llama.rn` supports the current React Native generation and Expo config plugin, but a custom native development/release build is required; the target Xiaomi 13T CPU performance, Persian quality, RAM/heat/battery and model loading must be measured before enabling it.
