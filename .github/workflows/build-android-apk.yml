@@ -47,6 +47,10 @@ jobs:
           CI_CHECKS_STATUS: passed
         run: node scripts/generate-build-info.mjs
 
+      - name: Verify embedded source identity
+        working-directory: mobile
+        run: node scripts/generate-build-info.test.mjs
+
       - name: Generate native Android project
         working-directory: mobile
         run: npx expo prebuild --platform android --no-install
