@@ -47,8 +47,8 @@ export async function requestMarketNotificationPermission(): Promise<boolean> {
 
 /** Local notification delivery; server push for terminated/background operation is a later phase. */
 export async function notifyMarketAlert(alert: MarketAlert): Promise<string | null> {
-  const allowed = await requestMarketNotificationPermission();
-  if (!allowed) return null;
+  const permissions = await Notifications.getPermissionsAsync();
+  if (!permissions.granted) return null;
   await configureMarketNotificationChannels();
   const isBuy = alert.kind === "buy";
   const channelId = isBuy ? BUY_CHANNEL : SELL_CHANNEL;
