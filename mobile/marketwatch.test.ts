@@ -37,6 +37,10 @@ const rows = normalizeMarketWatchRows([
     hEven: "29:99:99",
   },
   {
+    lva: "زمان-ناقص",
+    dEven: "20261223",
+  },
+  {
     lva: "نماد۲",
     pdv: 0,
     pDrCotVal: 12345,
@@ -60,6 +64,7 @@ assert(rows[1].sourceTimestampStatus === "candidate_unverified", "event time mus
 assert(rows[1].orderBookCandidateKeys.includes("bestLimits") && rows[1].orderBookCandidateKeys.includes("pMeDem"), "possible order-book keys should be inventoried without assuming their schema");
 assert(rows[2].isin === null && rows[2].companyIsin === "IRO1COMPANY0002", "issuer cIsin alone must never be treated as instrument ISIN");
 assert(rows[3].sourceTimestampCandidate === null && rows[3].sourceTimestampStatus === "invalid", "invalid event date/time must be rejected");
+assert(rows[4].sourceTimestampCandidate === null && rows[4].sourceTimestampStatus === "invalid", "date without event time must not be treated as midnight");
 assert(rows[0].close === 86373 && rows[0].closeSource === "pcl", "compact close must take precedence");
 assert(rows[0].tradeCount === 155 && rows[0].volume === 635 && rows[0].turnover === 54846924000, "activity fields must map");
 assert(rows[0].hasPositiveActivity && rows[0].activityStatus === "positive", "positive activity must be distinct");

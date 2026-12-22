@@ -238,8 +238,19 @@ function inspectMarketWatchFields(rows: unknown[]): string[] {
     });
     return `${key}: مثبت=${positive} | صفر=${zero} | خالی=${missing} | غیرعددی=${nonNumeric} | نمونه=${samples.join("، ") || "ندارد"}`;
   });
+  const identityRows = rows.filter((row) => row && typeof row === "object" && !Array.isArray(row)) as Record<string, unknown>[];
+  const instrumentCodeCount = identityRows.filter((row) => String(row.insCode ?? row.inscode ?? "").trim()).length;
+  const instrumentIdCount = identityRows.filter((row) => String(row.insID ?? row.instrumentID ?? row.instrumentId ?? "").trim()).length;
+  const companyIsinCount = identityRows.filter((row) => String(row.cIsin ?? "").trim()).length;
+  const eventTimeCount = identityRows.filter((row) => String(row.dEven ?? "").trim() && String(row.hEven ?? "").trim()).length;
+  const orderBookKeys = [...new Set(identityRows.flatMap((row) =>
+    Object.keys(row).filter((key) => /(best.?limit|bid|ask|buy|sell|order|dem|meof)/i.test(key)),
+  ))].sort();
   return [
     ...inspectTemporalFields(rows),
+    `شناسه‌های خام: insCode=${instrumentCodeCount}، شناسه ابزار insID/instrumentID=${instrumentIdCount}، cIsin شرکت=${companyIsinCount}، ردیف دارای dEven+hEven=${eventTimeCount}.`,
+    `کلیدهای احتمالی دفتر سفارش (صرفاً نام فیلد، بدون تأیید معنا): ${orderBookKeys.join("، ") || "در payload مشاهده نشد"}.`,
+    "زمان dEven/hEven فقط candidate_unverified است و به‌تنهایی تازگی معتبر را اثبات نمی‌کند.",
     "شمارش زیر فقط مشاهده خام فیلدهاست؛ معنای حجم/ارزش/تعداد معامله هنوز مستقل تأیید نشده است.",
     ...diagnostics,
   ];
