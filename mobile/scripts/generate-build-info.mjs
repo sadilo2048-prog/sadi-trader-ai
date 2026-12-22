@@ -27,7 +27,7 @@ const values = {
   features: notes.features,
 };
 const source =
-  "export type BuildInfo = { version: string; versionCode: number; commit: string; runId: string; runAttempt: string; branch: string; builtAt: string; ciChecks: \"passed\" | \"not-run\" | \"failed\"; features: string[]; };\\n" +
-  "export const BUILD_INFO: BuildInfo = " + JSON.stringify(values, null, 2) + ";\\n";
+  "export type BuildInfo = { version: string; versionCode: number; commit: string; runId: string; runAttempt: string; branch: string; builtAt: string; ciChecks: \"passed\" | \"not-run\" | \"failed\"; features: string[]; };\n" +
+  "export const BUILD_INFO: BuildInfo = " + JSON.stringify(values, null, 2) + ";\n";
 writeFileSync(new URL("../build-info.generated.ts", import.meta.url), source);
 console.log("Embedded source identity: " + values.version + " (" + values.versionCode + ") / " + values.branch + " @ " + values.commit + " / run " + values.runId + " / CI " + values.ciChecks);
