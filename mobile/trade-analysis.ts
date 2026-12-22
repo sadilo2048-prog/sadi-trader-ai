@@ -190,10 +190,23 @@ export function analyzeTradeOpportunity(input: TradeAnalysisInput): TradeAnalysi
   const history = intraday ? validCandles(input.candles["5m"]) : validCandles(input.candles["1d"]);
   const minimumCandles = intraday ? 30 : 30;
   if (history.length < minimumCandles) missing.push(intraday ? "حداقل ۳۰ کندل معتبر ۵ دقیقه‌ای" : "حداقل ۳۰ کندل روزانه معتبر");
+  const latestHistoryMs = history.length ? Date.parse(history[history.length - 1].timestamp) : Number.NaN;
+  const maxHistoryAgeMs = intraday ? 30 * 60_000 : 7 * 24 * 60 * 60_000;
+  if (!Number.isFinite(latestHistoryMs) || latestHistoryMs > input.nowMs || input.nowMs - latestHistoryMs > maxHistoryAgeMs) {
+    missing.push("آخرین کندل تازه و هم‌زمان با وضعیت فعلی بازار");
+  }
   if (!intraday && !input.adjustedDailyHistoryVerified) missing.push("تاریخچه روزانه تعدیل‌شده و رویدادهای شرکتی تأییدشده");
   if (intraday) {
-    if (validCandles(input.candles["1m"]).length < 30) missing.push("حداقل ۳۰ کندل ۱ دقیقه‌ای");
-    if (validCandles(input.candles["15m"]).length < 30) missing.push("حداقل ۳۰ کندل ۱۵ دقیقه‌ای");
+    const oneMinute = validCandles(input.candles["1m"]);
+    const fifteenMinute = validCandles(input.candles["15m"]);
+    if (oneMinute.length < 30) missing.push("حداقل ۳۰ کندل ۱ دقیقه‌ای");
+    if (fifteenMinute.length < 30) missing.push("حداقل ۳۰ کندل ۱۵ دقیقه‌ای");
+    for (const [label, rows] of [["۱ دقیقه‌ای", oneMinute], ["۱۵ دقیقه‌ای", fifteenMinute]] as const) {
+      const latest = rows.length ? Date.parse(rows[rows.length - 1].timestamp) : Number.NaN;
+      if (!Number.isFinite(latest) || latest > input.nowMs || input.nowMs - latest > maxHistoryAgeMs) {
+        missing.push(`آخرین کندل تازه ${label}`);
+      }
+    }
   }
   if (!finitePositive(input.turnover)) missing.push("ارزش معاملات معتبر برای ارزیابی نقدشوندگی");
   if (!input.orderBook || !finitePositive(input.orderBook.bestBid) || !finitePositive(input.orderBook.bestAsk) ||
@@ -201,9 +214,11 @@ export function analyzeTradeOpportunity(input: TradeAnalysisInput): TradeAnalysi
       !finitePositive(input.orderBook.bidDepth) || !finitePositive(input.orderBook.askDepth)) {
     missing.push("دفتر سفارش معتبر و عمق دو سمت بازار");
   }
-  if (!finitePositive(input.capitalToman) || input.maxRiskPct <= 0 || input.maxRiskPct > 5 ||
-      input.maxPositionPct <= 0 || input.maxPositionPct > 100 ||
-      input.feePctPerSide < 0 || input.slippagePctPerSide < 0) {
+  if (!finitePositive(input.capitalToman) ||
+      !Number.isFinite(input.maxRiskPct) || input.maxRiskPct <= 0 || input.maxRiskPct > 5 ||
+      !Number.isFinite(input.maxPositionPct) || input.maxPositionPct <= 0 || input.maxPositionPct > 100 ||
+      !Number.isFinite(input.feePctPerSide) || input.feePctPerSide < 0 ||
+      !Number.isFinite(input.slippagePctPerSide) || input.slippagePctPerSide < 0) {
     missing.push("تنظیمات معتبر سرمایه، ریسک، کارمزد و لغزش قیمت");
   }
   if (missing.length || validation.price === null) {
