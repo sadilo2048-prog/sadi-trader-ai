@@ -15,6 +15,15 @@ assert(ranked[0].row.symbol === "فملی", "higher cross-sectional activity sho
 assert(ranked[0].score !== null && ranked[0].rank === 1, "attention rank should be provisional and numbered");
 assert(ranked[0].evidence === "provisional", "snapshot-only attention must be explicitly provisional");
 assert(ranked.find((item) => item.row.symbol === "نمادکم‌داده")?.score === null, "one metric is insufficient for an attention score");
+
+const tiedRows = normalizeMarketWatchRows([
+  { lva: "نماد-الف", pdv: 105, pcl: 105, py: 100, qtj: 500, qtc: 52500, ztt: 20 },
+  { lva: "نماد-ب", pdv: 105, pcl: 105, py: 100, qtj: 500, qtc: 52500, ztt: 20 },
+  { lva: "نماد-ج", pdv: 105, pcl: 105, py: 100, qtj: 500, qtc: 52500, ztt: 20 },
+]);
+const tiedRanked = rankMarketAttention(tiedRows);
+assert(tiedRanked.every((item) => item.score === 50), "equal values must retain the midpoint percentile score");
+assert(tiedRanked.every((item) => item.reasons.length === 1), "equal values must not be mislabeled as top-percentile activity");
 assert(filterMarketAttention(ranked, "gainers").every((item) => (item.dailyChangePct ?? 0) > 0), "gainers filter should only include positive daily changes");
 assert(filterMarketAttention(ranked, "losers").every((item) => (item.dailyChangePct ?? 0) < 0), "losers filter should only include negative daily changes");
 
