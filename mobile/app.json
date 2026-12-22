@@ -5,6 +5,17 @@
     "version": "0.6.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/buy-alert.wav",
+            "./assets/sounds/sell-alert.wav"
+          ]
+        }
+      ]
+    ],
     "android": {
       "package": "com.sadi.traderai",
       "versionCode": 21,

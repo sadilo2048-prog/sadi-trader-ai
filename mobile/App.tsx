@@ -6,6 +6,7 @@ import { buildWatchlistInsights } from "./watchlist-insights";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
+import { configureMarketNotificationChannels } from "./market-notifications";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -1027,6 +1028,9 @@ const EMPTY_LAG_STATS: LagFrameStats = {
 };
 
 export default function App() {
+  useEffect(() => {
+    void configureMarketNotificationChannels();
+  }, []);
   const [results, setResults] = useState<Probe[]>([]);
   const [loading, setLoading] = useState(false);
   const [testedAt, setTestedAt] = useState("");
