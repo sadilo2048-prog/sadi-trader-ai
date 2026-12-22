@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
@@ -11,6 +11,8 @@ import { assessIranMarketSession } from "./market-session";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, summarizeSamplingTimestampEvidence, verifyInstrumentIdentity } from "./data-integrity";
 import {
   ActivityIndicator,
+  Dimensions,
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -956,6 +958,31 @@ function samplingValues(row: Record<string, unknown> | undefined, source: "TSE" 
   return { ...values, source_timestamp: sourceTimestamp };
 }
 
+type LagFrameStats = {
+  frameCount: number;
+  droppedFrames: number;
+  severeFrames: number;
+  stalls: number;
+  maxFrameMs: number;
+  samples: number[];
+};
+
+type LagTabEvent = {
+  from: AppTab;
+  to: AppTab;
+  latencyMs: number;
+  at: string;
+};
+
+const EMPTY_LAG_STATS: LagFrameStats = {
+  frameCount: 0,
+  droppedFrames: 0,
+  severeFrames: 0,
+  stalls: 0,
+  maxFrameMs: 0,
+  samples: [],
+};
+
 export default function App() {
   const [results, setResults] = useState<Probe[]>([]);
   const [loading, setLoading] = useState(false);
@@ -982,6 +1009,137 @@ export default function App() {
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+  const [lagMonitoring, setLagMonitoring] = useState(false);
+  const [lagReport, setLagReport] = useState("");
+  const [lagReportSummary, setLagReportSummary] = useState("");
+  const [lagStatus, setLagStatus] = useState("");
+  const lagStartedAtRef = useRef<number | null>(null);
+  const lagFrameStatsRef = useRef<LagFrameStats>({ ...EMPTY_LAG_STATS, samples: [] });
+  const lagTabEventsRef = useRef<LagTabEvent[]>([]);
+  const pendingTabRef = useRef<{ from: AppTab; to: AppTab; at: number } | null>(null);
+
+  const handleTabSelect = (nextTab: AppTab) => {
+    if (lagMonitoring && nextTab !== activeTab) {
+      pendingTabRef.current = { from: activeTab, to: nextTab, at: Date.now() };
+    }
+    setActiveTab(nextTab);
+  };
+
+  useEffect(() => {
+    if (!lagMonitoring) return;
+    let previousFrameAt: number | null = null;
+    let animationFrameId = 0;
+    const measureFrame = (timestamp: number) => {
+      if (previousFrameAt !== null) {
+        const duration = timestamp - previousFrameAt;
+        const stats = lagFrameStatsRef.current;
+        stats.frameCount += 1;
+        stats.maxFrameMs = Math.max(stats.maxFrameMs, duration);
+        if (duration > 34) {
+          stats.droppedFrames += 1;
+          if (duration > 50) stats.severeFrames += 1;
+          if (duration > 100) stats.stalls += 1;
+          if (stats.samples.length < 120) stats.samples.push(Math.round(duration * 10) / 10);
+        }
+      }
+      previousFrameAt = timestamp;
+      animationFrameId = requestAnimationFrame(measureFrame);
+    };
+    animationFrameId = requestAnimationFrame(measureFrame);
+    return () => cancelAnimationFrame(animationFrameId);
+  }, [lagMonitoring]);
+
+  useEffect(() => {
+    const pending = pendingTabRef.current;
+    if (!lagMonitoring || !pending || pending.to !== activeTab) return;
+    lagTabEventsRef.current.push({
+      from: pending.from,
+      to: pending.to,
+      latencyMs: Date.now() - pending.at,
+      at: new Date(pending.at).toISOString(),
+    });
+    pendingTabRef.current = null;
+  }, [activeTab, lagMonitoring]);
+
+  const startLagMonitoring = () => {
+    lagFrameStatsRef.current = { ...EMPTY_LAG_STATS, samples: [] };
+    lagTabEventsRef.current = [];
+    pendingTabRef.current = null;
+    lagStartedAtRef.current = Date.now();
+    setLagReport("");
+    setLagReportSummary("");
+    setLagStatus("پایش فعال شد؛ بین تب‌ها جابه‌جا شوید و صفحه‌های کند را باز کنید، سپس توقف را بزنید.");
+    setLagMonitoring(true);
+  };
+
+  const stopLagMonitoring = () => {
+    const startedAt = lagStartedAtRef.current;
+    const endedAt = Date.now();
+    const stats = lagFrameStatsRef.current;
+    const events = [...lagTabEventsRef.current];
+    const durationMs = startedAt === null ? 0 : endedAt - startedAt;
+    const windowSize = Dimensions.get("window");
+    const report = {
+      report_type: "SADI_TRADER_AI_LAG_DIAGNOSTIC",
+      report_version: 1,
+      app_version: APP_VERSION,
+      build: {
+        branch: BUILD_INFO.branch,
+        commit: BUILD_INFO.commit,
+        run_id: BUILD_INFO.runId,
+      },
+      device: {
+        platform: Platform.OS,
+        platform_version: Platform.Version,
+        window_width: windowSize.width,
+        window_height: windowSize.height,
+        pixel_ratio: windowSize.scale,
+      },
+      session: {
+        started_at: startedAt === null ? null : new Date(startedAt).toISOString(),
+        ended_at: new Date(endedAt).toISOString(),
+        duration_ms: durationMs,
+      },
+      frame_metrics: {
+        measured_frame_intervals: stats.frameCount,
+        intervals_over_34ms: stats.droppedFrames,
+        intervals_over_50ms: stats.severeFrames,
+        intervals_over_100ms: stats.stalls,
+        maximum_interval_ms: Math.round(stats.maxFrameMs * 10) / 10,
+        sampled_slow_intervals_ms: stats.samples,
+        note: "JavaScript requestAnimationFrame intervals; this is a JS-thread responsiveness indicator, not a native GPU frame profiler.",
+      },
+      tab_navigation: {
+        transition_count: events.length,
+        average_commit_latency_ms: events.length
+          ? Math.round(events.reduce((sum, item) => sum + item.latencyMs, 0) / events.length)
+          : null,
+        transitions: events,
+      },
+      current_tab_at_stop: activeTab,
+    };
+    const reportText = JSON.stringify(report, null, 2);
+    setLagReport(reportText);
+    setLagReportSummary(
+      `مدت پایش: ${(durationMs / 1000).toFixed(1)} ثانیه · مکث بالای ۳۴ms: ${stats.droppedFrames} · بالای ۱۰۰ms: ${stats.stalls} · جابه‌جایی تب ثبت‌شده: ${events.length}`,
+    );
+    setLagStatus("گزارش آماده است؛ آن را کپی کنید و برای تحلیل بفرستید.");
+    setLagMonitoring(false);
+    pendingTabRef.current = null;
+  };
+
+  const copyLagReport = async () => {
+    if (!lagReport) {
+      setLagStatus("ابتدا پایش را اجرا و متوقف کنید تا گزارش ساخته شود.");
+      return;
+    }
+    try {
+      await Clipboard.setStringAsync(lagReport);
+      setLagStatus("گزارش کامل عیب‌یابی لگ کپی شد؛ آن را در همین گفتگو ارسال کنید.");
+    } catch {
+      setLagStatus("کپی خودکار انجام نشد؛ دوباره تلاش کنید.");
+    }
+  };
 
   useEffect(() => {
     if (activeTab !== "symbols" || marketRows.length > 0) return;
@@ -1459,7 +1617,7 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
       <View style={styles.container}>
-        <TabNavigation activeTab={activeTab} onSelect={setActiveTab} onResetSelectedSymbol={setSelectedSymbol} />
+        <TabNavigation activeTab={activeTab} onSelect={handleTabSelect} onResetSelectedSymbol={setSelectedSymbol} />
 
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
         {activeTab === "dashboard" ? (
@@ -1834,6 +1992,29 @@ export default function App() {
         <Text style={styles.eyebrow}>SADI / MARKET INTELLIGENCE</Text>
         <Text style={styles.title}>SADI TRADER AI</Text>
         <Text style={styles.subtitle}>آزمایش مستقیم اتصال بازار از اینترنت گوشی</Text>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>عیب‌یاب لگ و مکث رابط کاربری</Text>
+          <Text style={styles.detail}>
+            پایش را شروع کنید، چند بار بین تب‌ها جابه‌جا شوید و صفحه نمادها را باز کنید؛ سپس توقف را بزنید.
+            گزارش شامل مکث‌های JavaScript و زمان ثبت‌شده جابه‌جایی تب‌هاست.
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={lagMonitoring ? stopLagMonitoring : startLagMonitoring}
+            style={styles.button}
+          >
+            <Text style={styles.buttonText}>{lagMonitoring ? "توقف پایش و ساخت گزارش" : "شروع پایش لگ"}</Text>
+          </TouchableOpacity>
+          {lagMonitoring ? <Text style={styles.copyStatus}>پایش فعال است؛ اکنون در تب‌ها حرکت کنید.</Text> : null}
+          {lagReportSummary ? <Text style={styles.detail}>{lagReportSummary}</Text> : null}
+          {lagReport ? (
+            <TouchableOpacity accessibilityRole="button" onPress={copyLagReport} style={styles.copyButton}>
+              <Text style={styles.copyButtonText}>کپی گزارش کامل عیب‌یابی لگ (JSON)</Text>
+            </TouchableOpacity>
+          ) : null}
+          {lagStatus ? <Text style={styles.copyStatus}>{lagStatus}</Text> : null}
+        </View>
 
         <View style={styles.notice}>
           <Text style={styles.noticeTitle}>حالت تشخیصی؛ فقط‌خواندنی</Text>
