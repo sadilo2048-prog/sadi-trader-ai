@@ -66,15 +66,6 @@ function percentileRankSorted(value: number, sortedValues: number[]): number {
   return (below + (equal - 1) / 2) / (sortedValues.length - 1);
 }
 
-function metricValue(row: MarketWatchNormalizedRow, metric: MarketAttentionMetric): number | null {
-  if (metric === "absoluteDailyChange") {
-    const change = calculateSymbolChange(row);
-    return change === null ? null : Math.abs(change);
-  }
-  const value = metric === "turnover" ? row.turnover : metric === "volume" ? row.volume : row.tradeCount;
-  return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
-}
-
 /**
  * Cross-sectional market-attention ordering from the current snapshot only.
  * The compact TSETMC activity-field mapping is not independently verified,
