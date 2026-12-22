@@ -5,7 +5,9 @@ import type { BuildInfo } from "./build-info.generated";
 
 export type VersionCheckResult = { id: string; title: string; status: "passed" | "failed"; details: string };
 const sampleRow: MarketWatchNormalizedRow = {
-  symbol: "فملی", normalizedSymbol: "فملی", isin: null, description: "ملی صنایع مس ایران",
+  symbol: "فملی", normalizedSymbol: "فملی", isin: null, instrumentCode: null, companyIsin: null,
+  sourceEventDate: null, sourceEventTime: null, sourceTimestampCandidate: null,
+  sourceTimestampStatus: "not_provided", orderBookCandidateKeys: [], description: "ملی صنایع مس ایران",
   last: 105, close: 104, first: 100, yesterday: 100, low: 99, high: 106,
   tradeCount: 10, volume: 1000, turnover: 100000, lastSource: "pdv", closeSource: "pcl",
   hasCurrentPrice: true, hasAnyPrice: true, hasPositiveActivity: true, activityStatus: "positive",
