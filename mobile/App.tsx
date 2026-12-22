@@ -1423,7 +1423,7 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
-      <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.container}>
         <View style={styles.tabs}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -1467,6 +1467,7 @@ export default function App() {
           </TouchableOpacity>
         </View>
 
+        <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
         {activeTab === "dashboard" ? (
           <View style={styles.screen}>
             <Text style={styles.eyebrow}>SADI / MARKET INTELLIGENCE</Text>
@@ -1974,7 +1975,8 @@ export default function App() {
         </Text>
           </>
         )}
-      </ScrollView>
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -2021,7 +2023,8 @@ const styles = StyleSheet.create({
   secondaryButtonText: { color: "#e5c76c", fontWeight: "800" },
   emptyText: { color: "#aaa69b", textAlign: "right", paddingVertical: 18 },
   safe: { flex: 1, backgroundColor: "#090909" },
-  container: { padding: 22, paddingTop: 34, gap: 16 },
+  container: { flex: 1, paddingHorizontal: 22, paddingTop: 20, gap: 16 },
+  pageContainer: { paddingTop: 2, paddingBottom: 34, gap: 16 },
   eyebrow: { color: "#b99b43", fontSize: 11, letterSpacing: 2, textAlign: "center" },
   title: { color: "#f0d47a", fontSize: 27, fontWeight: "800", textAlign: "center" },
   subtitle: { color: "#c5c0b3", fontSize: 14, textAlign: "center" },
