@@ -59,16 +59,21 @@ function ema(values: number[], period: number): number | null {
 }
 function rsi(values: number[], period = 14): number | null {
   if (values.length < period + 1) return null;
-  let gains = 0, losses = 0;
-  for (let i = values.length - period; i < values.length; i++) {
+  let avgGain = 0, avgLoss = 0;
+  for (let i = 1; i <= period; i++) {
     const change = values[i] - values[i - 1];
-    if (change > 0) gains += change;
-    else losses -= change;
+    if (change > 0) avgGain += change;
+    else avgLoss -= change;
   }
-  const avgGain = gains / period, avgLoss = losses / period;
+  avgGain /= period;
+  avgLoss /= period;
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    avgGain = (avgGain * (period - 1) + Math.max(0, change)) / period;
+    avgLoss = (avgLoss * (period - 1) + Math.max(0, -change)) / period;
+  }
   if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
-  const rs = avgGain / avgLoss;
-  return 100 - 100 / (1 + rs);
+  return 100 - 100 / (1 + avgGain / avgLoss);
 }
 function atrPct(rows: Candle[], period = 14): number | null {
   if (rows.length < period + 1) return null;
@@ -115,9 +120,15 @@ export function calculateMarketFeatures(input: MarketFeaturesInput): MarketFeatu
   const ema20 = ema(closes, 20)!;
   const ema50 = ema(closes, 50)!;
   const rsi14 = rsi(closes)!;
-  const macdLine = (ema(closes, 12) ?? 0) - (ema(closes, 26) ?? 0);
-  const signalApprox = ema(closes.slice(-35), 9);
-  const macdHistogram = signalApprox === null ? null : macdLine - signalApprox;
+  const macdSeries: number[] = [];
+  for (let i = 0; i < closes.length; i++) {
+    const shortEma = ema(closes.slice(0, i + 1), 12);
+    const longEma = ema(closes.slice(0, i + 1), 26);
+    if (shortEma !== null && longEma !== null) macdSeries.push(shortEma - longEma);
+  }
+  const macdLine = macdSeries.length ? macdSeries[macdSeries.length - 1] : null;
+  const macdSignal = ema(macdSeries, 9);
+  const macdHistogram = macdLine === null || macdSignal === null ? null : macdLine - macdSignal;
   const last20 = closes.slice(-20);
   const mid = mean(last20);
   const variance = mean(last20.map(v => (v - mid) ** 2));
