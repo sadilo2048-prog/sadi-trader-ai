@@ -8,7 +8,7 @@ function assert(condition: boolean, message: string): void {
 
 const rows = normalizeMarketWatchRows([
   { lva: "فملی", lvc: "ملی صنایع مس", pdv: 110, pcl: 109, py: 100, qtj: 1200, qtc: 130000, ztt: 20, insCode: "555", insID: "IRO1FEMELI0001", cIsin: "IRO1COMPANY0001", dEven: "20261223", hEven: "09:00:00", bestLimits: [] },
-  { lva: "فولاد", pdv: 210, pcl: 205, py: 200 },
+  { lva: "فولاد", pdv: 210, pcl: 205, py: 200, insCode: "555", insID: "IRO1FOLAD0001", cIsin: "IRO1COMPANY0001", dEven: "20261223", hEven: "09:00:00", bestLimits: [] },
   { lva: "فملی", pdv: 111, pcl: 110, py: 100 },
 ]);
 const insights = buildWatchlistInsights(["فملی", "فولاد", "شپنا"], rows);
@@ -24,8 +24,8 @@ assert(unknown.missingWatchlistCount === 1, "Missing symbols must be counted");
 assert(unknown.instruments.length === 1 && unknown.instruments[0].symbol === "فولاد", "Ambiguous instruments must be excluded");
 assert(unknown.descriptiveSummaryAllowed, "A descriptive summary can be prepared from matched snapshot data");
 assert(unknown.tradeSignalsAllowed === false, "Trade signals must remain disabled");
-assert(unknown.instruments[0].instrumentCode === null, "instrument metadata is passed through only for unique matches");
-assert(unknown.instruments[0].instrumentId === null, "ambiguous ticker must be excluded from AI context");
+assert(unknown.instruments[0].instrumentCode === "555", "instrument metadata should pass through for the unique matched ticker");
+assert(unknown.instruments[0].instrumentId === "IRO1FOLAD0001", "instrument ID should be retained for the unique matched ticker");
 
 const fresh = buildAiMarketContext(insights, {
   generatedAt: "2026-12-23T09:00:00.000Z",
