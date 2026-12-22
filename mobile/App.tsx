@@ -7,6 +7,8 @@ import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } f
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
+import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
+import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -1071,6 +1073,13 @@ export default function App() {
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
   const [watchlistRefreshing, setWatchlistRefreshing] = useState(false);
+  const [offlineModelStatus, setOfflineModelStatus] = useState<OfflineModelStatus | null>(null);
+  const [offlineModelBusy, setOfflineModelBusy] = useState(false);
+  const [offlineModelProgress, setOfflineModelProgress] = useState(0);
+  const [offlineModelError, setOfflineModelError] = useState("");
+  const [assistantQuestion, setAssistantQuestion] = useState("");
+  const [assistantAnswer, setAssistantAnswer] = useState("");
+  const [assistantBusy, setAssistantBusy] = useState(false);
   const [watchlistRefreshError, setWatchlistRefreshError] = useState("");
   const [marketSnapshotReceivedAt, setMarketSnapshotReceivedAt] = useState("");
   const [lagMonitoring, setLagMonitoring] = useState(false);
@@ -1085,6 +1094,109 @@ export default function App() {
   const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null; layoutAt: number | null } | null>(null);
   const activeTabRef = useRef<AppTab>(activeTab);
   activeTabRef.current = activeTab;
+
+  const refreshOfflineModelStatus = useCallback(async () => {
+    try {
+      setOfflineModelStatus(await getOfflineModelStatus());
+    } catch (error) {
+      setOfflineModelError(error instanceof Error ? error.message : "وضعیت مدل قابل دریافت نیست.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "radar") return;
+    let mounted = true;
+    getOfflineModelStatus().then((status) => {
+      if (mounted) setOfflineModelStatus(status);
+    }).catch((error) => {
+      if (mounted) setOfflineModelError(error instanceof Error ? error.message : "وضعیت مدل قابل دریافت نیست.");
+    });
+    return () => { mounted = false; };
+  }, [activeTab]);
+
+  const handleDownloadOfflineModel = async () => {
+    if (offlineModelBusy) return;
+    setOfflineModelBusy(true);
+    setOfflineModelProgress(0);
+    setOfflineModelError("");
+    try {
+      await downloadOfflineModel(setOfflineModelProgress);
+      await refreshOfflineModelStatus();
+    } catch (error) {
+      setOfflineModelError(error instanceof Error ? error.message : "دانلود مدل ناموفق بود.");
+    } finally {
+      setOfflineModelBusy(false);
+    }
+  };
+
+  const handleLoadOfflineModel = async () => {
+    if (offlineModelBusy) return;
+    setOfflineModelBusy(true);
+    setOfflineModelError("");
+    try {
+      await loadOfflineModel();
+      await refreshOfflineModelStatus();
+    } catch (error) {
+      setOfflineModelError(error instanceof Error ? error.message : "بارگذاری مدل ناموفق بود.");
+    } finally {
+      setOfflineModelBusy(false);
+    }
+  };
+
+  const handleUnloadOfflineModel = async () => {
+    if (offlineModelBusy) return;
+    setOfflineModelBusy(true);
+    try {
+      await unloadOfflineModel();
+      await refreshOfflineModelStatus();
+    } catch (error) {
+      setOfflineModelError(error instanceof Error ? error.message : "آزادسازی حافظه مدل ناموفق بود.");
+    } finally {
+      setOfflineModelBusy(false);
+    }
+  };
+
+  const handleAskOfflineAssistant = async () => {
+    if (!assistantQuestion.trim() || assistantBusy) return;
+    setAssistantBusy(true);
+    setAssistantAnswer("");
+    setOfflineModelError("");
+    const evidence: AssistantEvidence = {
+      generatedAt: new Date().toISOString(),
+      marketDataStatus: marketRows.length > 0 ? "partial" : "unavailable",
+      sourceObservations: results.map((item) => ({
+        source: item.source,
+        receivedAt: item.received_at ?? null,
+        sourceTimestamp: item.source_timestamp ?? null,
+        identityVerified: false,
+        status: item.status,
+      })),
+      marketRegime: { regime: "unknown", riskPosture: "defensive", allowNewCandidates: false },
+      marketFeatures: marketRows.filter((row) => watchlist.includes(row.symbol)).slice(0, 20).map((row) => ({
+        symbol: row.symbol, last: row.last, close: row.close, yesterday: row.yesterday,
+        volume: row.volume, turnover: row.turnover, tradeCount: row.tradeCount,
+        sourceTimestampCandidate: row.sourceTimestampCandidate,
+        sourceTimestampStatus: row.sourceTimestampStatus,
+        instrumentCode: row.instrumentCode,
+      })),
+      buyAnalyses: [],
+      positionReviews: [],
+      limitations: [
+        "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
+        "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
+        "رژیم شاخص بازار، دفتر سفارش معتبر و داده جریان نقدینگی هنوز کامل نیستند.",
+        "این پاسخ توضیحی است و اجازه تولید سیگنال خرید/فروش یا اجرای سفارش ندارد.",
+      ],
+    };
+    try {
+      const answer = await askOfflineAssistant(assistantQuestion, evidence);
+      setAssistantAnswer(answer || "مدل پاسخی تولید نکرد.");
+    } catch (error) {
+      setOfflineModelError(error instanceof Error ? error.message : "پاسخ‌گویی آفلاین ناموفق بود.");
+    } finally {
+      setAssistantBusy(false);
+    }
+  };
 
   const handleTabSelect = useCallback((nextTab: AppTab) => {
     if (lagMonitoring && nextTab !== activeTab) {
@@ -1798,12 +1910,50 @@ export default function App() {
               </View>
             </View>
 
-            <View style={styles.metricRow}>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>مدل زبانی آفلاین</Text>
-                <Text style={styles.metricValue}>در مرحله اتصال</Text>
-                <Text style={styles.detail}>مدل Qwen3 کوچک به‌عنوان گزینه آزمایشی</Text>
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>دستیار هوشمند آفلاین</Text>
+                <Text style={styles.radarStatusText}>{offlineModelStatus?.loaded ? "در حافظه" : offlineModelStatus?.downloaded ? "دانلود شده" : "نصب نشده"}</Text>
               </View>
+              <Text style={styles.detail}>مدل Qwen3 1.7B · نسخه فشرده Q4_K_M · حجم حدود {OFFLINE_MODEL.sizeLabel}</Text>
+              <Text style={styles.warningText}>دانلود فقط با لمس دکمه شما آغاز می‌شود. پس از دانلود، برای پاسخ‌گویی آفلاین باید مدل در حافظه بارگذاری شود.</Text>
+              {offlineModelBusy ? (
+                <Text style={styles.radarStatusText}>{offlineModelProgress > 0 ? `دانلود: ${offlineModelProgress}٪` : "در حال آماده‌سازی مدل..."}</Text>
+              ) : null}
+              {offlineModelStatus?.loaded ? (
+                <TouchableOpacity accessibilityRole="button" onPress={handleUnloadOfflineModel} style={styles.secondaryButton} disabled={offlineModelBusy}>
+                  <Text style={styles.secondaryButtonText}>آزادسازی حافظه مدل</Text>
+                </TouchableOpacity>
+              ) : offlineModelStatus?.downloaded ? (
+                <TouchableOpacity accessibilityRole="button" onPress={handleLoadOfflineModel} style={[styles.button, offlineModelBusy && styles.buttonDisabled]} disabled={offlineModelBusy}>
+                  <Text style={styles.buttonText}>بارگذاری مدل روی گوشی</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity accessibilityRole="button" onPress={handleDownloadOfflineModel} style={[styles.button, offlineModelBusy && styles.buttonDisabled]} disabled={offlineModelBusy}>
+                  <Text style={styles.buttonText}>دانلود مدل آفلاین · {OFFLINE_MODEL.sizeLabel}</Text>
+                </TouchableOpacity>
+              )}
+              {offlineModelError ? <Text style={styles.error}>{offlineModelError}</Text> : null}
+              <Text style={styles.watchlistMeta}>مجوز: {OFFLINE_MODEL.license} · بررسی رمزنگاری SHA-256 فایل هنوز انجام نمی‌شود.</Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>پرسش از دستیار</Text>
+              <TextInput
+                value={assistantQuestion}
+                onChangeText={setAssistantQuestion}
+                placeholder="مثلاً وضعیت واچ‌لیست من را توضیح بده."
+                placeholderTextColor="#77736a"
+                multiline
+                style={styles.feedbackInput}
+              />
+              <TouchableOpacity accessibilityRole="button" onPress={handleAskOfflineAssistant} disabled={!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()} style={[styles.button, (!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()) && styles.buttonDisabled]}>
+                <Text style={styles.buttonText}>{assistantBusy ? "در حال تحلیل..." : "پرسش آفلاین"}</Text>
+              </TouchableOpacity>
+              {assistantAnswer ? <Text style={styles.noticeText}>{assistantAnswer}</Text> : null}
+            </View>
+
+            <View style={styles.metricRow}>
               <View style={styles.metricCard}>
                 <Text style={styles.metricLabel}>موتور تحلیل</Text>
                 <Text style={styles.metricValue}>چندلایه</Text>

@@ -142,7 +142,7 @@ export async function askOfflineAssistant(
     temperature: 0.2,
     top_p: 0.85,
     top_k: 30,
-    repeat_penalty: 1.08,
+    penalty_repeat: 1.08,
     enable_thinking: false,
     reasoning_format: "none",
     jinja: true,
