@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
@@ -1404,11 +1404,21 @@ export default function App() {
     setCopyStatus("گزارش کپی شد؛ آن را همین‌جا برای تحلیل ارسال کنید.");
   };
 
-  const attentionItems = rankMarketAttention(marketRows);
-  const visibleAttentionItems = filterMarketAttention(attentionItems, symbolFilter)
-    .filter(({ row }) => row.symbol && (!symbolQuery.trim() ||
-      normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery))))
-    .slice(0, 150);
+  const attentionItems = useMemo(
+    () => rankMarketAttention(marketRows),
+    [marketRows],
+  );
+  const normalizedSymbolQuery = useMemo(
+    () => normalizeTickerSymbol(symbolQuery),
+    [symbolQuery],
+  );
+  const visibleAttentionItems = useMemo(
+    () => filterMarketAttention(attentionItems, symbolFilter)
+      .filter(({ row }) => row.symbol && (!normalizedSymbolQuery ||
+        normalizeTickerSymbol(row.symbol).includes(normalizedSymbolQuery)))
+      .slice(0, 150),
+    [attentionItems, symbolFilter, normalizedSymbolQuery],
+  );
 
   return (
     <SafeAreaView style={styles.safe}>
