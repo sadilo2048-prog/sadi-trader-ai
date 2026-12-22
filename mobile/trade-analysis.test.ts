@@ -73,4 +73,13 @@ const stale = analyzeTradeOpportunity({
 });
 assert(stale.status === "blocked", "stale quotes must block actionable analysis");
 
+const staleCandles = analyzeTradeOpportunity({
+  ...baseInput(),
+  candles: { "1d": candles(40, 1440).map((candle) => ({ ...candle, timestamp: new Date(nowMs - 10 * 24 * 60 * 60_000).toISOString() })) },
+});
+assert(staleCandles.status === "blocked", "stale candle history must block analysis");
+
+const invalidRisk = analyzeTradeOpportunity({ ...baseInput(), maxRiskPct: Number.NaN });
+assert(invalidRisk.status === "blocked", "non-finite risk settings must be rejected");
+
 console.log("Trade analysis tests passed");
