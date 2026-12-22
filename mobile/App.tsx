@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
+import { buildWatchlistInsights } from "./watchlist-insights";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
@@ -1051,6 +1052,9 @@ export default function App() {
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+  const [watchlistRefreshing, setWatchlistRefreshing] = useState(false);
+  const [watchlistRefreshError, setWatchlistRefreshError] = useState("");
+  const [marketSnapshotReceivedAt, setMarketSnapshotReceivedAt] = useState("");
   const [lagMonitoring, setLagMonitoring] = useState(false);
   const [lagReport, setLagReport] = useState("");
   const [lagReportSummary, setLagReportSummary] = useState("");
@@ -1251,6 +1255,7 @@ export default function App() {
         ? normalizeMarketWatchRows(result.comparison_rows)
         : [];
       setMarketRows(rows);
+      if (rows.some((row) => row.symbol)) setMarketSnapshotReceivedAt(new Date().toLocaleString("fa-IR"));
       if (!rows.some((row) => row.symbol)) {
         setSymbolsLoadError(`دریافت فهرست نمادها ناموفق بود؛ وضعیت منبع: ${result.status} · HTTP: ${result.http_status ?? "نامشخص"} · ${result.error ?? "پاسخ فاقد نماد قابل‌خواندن بود"}`);
       }
@@ -1312,6 +1317,31 @@ export default function App() {
 
   const handleRemoveWatchlistSymbol = (symbol: string) => {
     setWatchlist((current) => removeWatchlistSymbol(current, symbol));
+  };
+
+  const refreshWatchlistSnapshot = async () => {
+    if (watchlistRefreshing) return;
+    setWatchlistRefreshing(true);
+    setWatchlistRefreshError("");
+    try {
+      const result = await probeSource(SOURCES[2]);
+      const rows = result.status === "reachable" && Array.isArray(result.comparison_rows)
+        ? normalizeMarketWatchRows(result.comparison_rows)
+        : [];
+      if (rows.length === 0 || !rows.some((row) => row.symbol)) {
+        setWatchlistRefreshError(
+          `دریافت snapshot ناموفق بود؛ وضعیت منبع: ${result.status} · HTTP: ${result.http_status ?? "نامشخص"} · ${result.error ?? "نماد قابل‌خواندن دریافت نشد"}`,
+        );
+        return;
+      }
+      setMarketRows(rows);
+      setMarketSnapshotReceivedAt(new Date().toLocaleString("fa-IR"));
+      setWatchlistStatus(`داده ${rows.length} ردیف دریافت شد؛ تازگی منبع هنوز تأیید نشده است.`);
+    } catch (error) {
+      setWatchlistRefreshError(error instanceof Error ? error.message : "خطای نامشخص هنگام دریافت snapshot بازار");
+    } finally {
+      setWatchlistRefreshing(false);
+    }
   };
 
   const runPairedSampling = async () => {
@@ -1696,6 +1726,10 @@ export default function App() {
     () => rankMarketAttention(marketRows),
     [marketRows],
   );
+  const watchlistInsights = useMemo(
+    () => buildWatchlistInsights(watchlist, marketRows),
+    [watchlist, marketRows],
+  );
   const normalizedSymbolQuery = useMemo(
     () => normalizeTickerSymbol(symbolQuery),
     [symbolQuery],
@@ -1823,24 +1857,84 @@ export default function App() {
                 <Text style={styles.cardTitle}>نمادهای ذخیره‌شده</Text>
                 <Text style={styles.status}>{watchlist.length} نماد</Text>
               </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={watchlistRefreshing}
+                onPress={refreshWatchlistSnapshot}
+                style={[styles.button, watchlistRefreshing && styles.buttonDisabled]}
+              >
+                {watchlistRefreshing
+                  ? <ActivityIndicator color="#101010" />
+                  : <Text style={styles.buttonText}>به‌روزرسانی قیمت نمادهای واچ‌لیست</Text>}
+              </TouchableOpacity>
+              <Text style={styles.detail}>
+                آخرین دریافت روی دستگاه: {marketSnapshotReceivedAt || "هنوز دریافت نشده"} · {watchlistInsights.filter((item) => item.status === "matched").length} نماد تطبیق‌یافته
+              </Text>
+              {watchlistRefreshError ? <Text style={styles.error}>{watchlistRefreshError}</Text> : null}
               {watchlist.length === 0 ? (
                 <Text style={styles.emptyText}>واچ‌لیست خالی است. نماد اول را اضافه کنید.</Text>
               ) : (
-                watchlist.map((symbol) => (
-                  <View key={symbol} style={styles.watchlistRow}>
-                    <Text style={styles.watchlistSymbol}>{symbol}</Text>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={`حذف ${symbol} از واچ‌لیست`}
-                      onPress={() => handleRemoveWatchlistSymbol(symbol)}
-                      style={styles.removeButton}
-                    >
-                      <Text style={styles.removeButtonText}>حذف</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))
+                watchlistInsights.map((item) => {
+                  const row = item.row;
+                  const price = row ? row.last ?? row.close : null;
+                  const change = item.changePct;
+                  const statusText = item.status === "matched"
+                    ? "تطبیق دقیق نماد"
+                    : item.status === "ambiguous"
+                      ? "تطبیق مبهم؛ قیمت نمایش داده نمی‌شود"
+                      : "در snapshot فعلی پیدا نشد";
+                  return (
+                    <View key={item.symbol} style={styles.watchlistInsightCard}>
+                      <View style={styles.watchlistInsightHeader}>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <Text style={styles.watchlistSymbol}>{item.symbol}</Text>
+                          <Text style={styles.watchlistMeta}>{statusText}</Text>
+                          {row?.description ? <Text style={styles.watchlistMeta}>{row.description}</Text> : null}
+                        </View>
+                        <View style={{ alignItems: "flex-start", gap: 4 }}>
+                          <Text style={styles.symbolMetricValue}>{formatMarketNumber(price)}</Text>
+                          <Text style={[
+                            styles.watchlistMeta,
+                            change === null ? null : change >= 0 ? styles.good : styles.bad,
+                          ]}>
+                            {change === null ? "تغییر: ناموجود" : `${formatMarketNumber(change)}٪`}
+                          </Text>
+                        </View>
+                      </View>
+                      {row ? (
+                        <Text style={styles.watchlistMeta}>
+                          حجم: {formatMarketNumber(row.volume)} · ارزش: {formatMarketNumber(row.turnover)} · معاملات: {formatMarketNumber(row.tradeCount)}
+                        </Text>
+                      ) : null}
+                      <View style={styles.watchlistInsightActions}>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={!row}
+                          onPress={() => {
+                            if (!row) return;
+                            setSelectedSymbol(row);
+                            setActiveTab("symbols");
+                          }}
+                          style={[styles.secondaryButton, !row && styles.buttonDisabled]}
+                        >
+                          <Text style={styles.secondaryButtonText}>جزئیات نماد</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`حذف ${item.symbol} از واچ‌لیست`}
+                          onPress={() => handleRemoveWatchlistSymbol(item.symbol)}
+                          style={styles.removeButton}
+                        >
+                          <Text style={styles.removeButtonText}>حذف</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })
               )}
-              <Text style={styles.warningText}>واچ‌لیست فقط روی همین دستگاه ذخیره می‌شود؛ هنوز به قیمت‌ها یا داده‌های زنده متصل نیست.</Text>
+              <Text style={styles.warningText}>
+                زمان بالا فقط زمان دریافت روی گوشی است، نه timestamp منبع. تازگی قیمت اختصاصی نمادها همچنان نامشخص است؛ این snapshot سیگنال خرید یا فروش تولید نمی‌کند.
+              </Text>
             </View>
           </View>
         ) : activeTab === "symbols" ? (
@@ -2283,6 +2377,9 @@ const styles = StyleSheet.create({
   sectionTitle: { color: "#f0d47a", fontSize: 24, fontWeight: "800", textAlign: "right" },
   watchlistInput: { minHeight: 50, borderWidth: 1, borderColor: "#5a4a27", borderRadius: 11, paddingHorizontal: 13, color: "#f0eadb", backgroundColor: "#0b0b0b", textAlign: "right" },
   watchlistRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#302d26" },
+  watchlistInsightCard: { backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 13, padding: 12, gap: 9 },
+  watchlistInsightHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  watchlistInsightActions: { flexDirection: "row-reverse", alignItems: "center", gap: 9 },
   watchlistPreviewRow: { flexDirection: "row-reverse", justifyContent: "space-between", paddingVertical: 7 },
   watchlistSymbol: { color: "#f0eadb", fontSize: 16, fontWeight: "800", textAlign: "right" },
   watchlistMeta: { color: "#8e8a80", fontSize: 11 },
