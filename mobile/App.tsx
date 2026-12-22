@@ -993,6 +993,7 @@ type LagFrameStats = {
   stalls: number;
   maxFrameMs: number;
   samples: number[];
+  sampleDetails: { at: string; intervalMs: number; tab: AppTab }[];
 };
 
 type LagTabEvent = {
@@ -1002,6 +1003,18 @@ type LagTabEvent = {
   at: string;
 };
 
+type LagPageEvent = {
+  screen: AppTab;
+  from: AppTab;
+  requestedAt: string;
+  committedAt: string;
+  layoutAt: string | null;
+  firstFrameAt: string | null;
+  requestToCommitMs: number;
+  requestToLayoutMs: number | null;
+  requestToFirstFrameMs: number | null;
+};
+
 const EMPTY_LAG_STATS: LagFrameStats = {
   frameCount: 0,
   droppedFrames: 0,
@@ -1009,6 +1022,7 @@ const EMPTY_LAG_STATS: LagFrameStats = {
   stalls: 0,
   maxFrameMs: 0,
   samples: [],
+  sampleDetails: [],
 };
 
 export default function App() {
@@ -1032,7 +1046,7 @@ export default function App() {
   const [symbolFilter, setSymbolFilter] = useState<"all" | "active" | "gainers" | "losers" | "inactive">("all");
   const [radarMode, setRadarMode] = useState<"intraday" | "swing">("intraday");
   const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
-  const [visibleSymbolCount, setVisibleSymbolCount] = useState(30);
+  const [visibleSymbolCount, setVisibleSymbolCount] = useState(10);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
@@ -1044,11 +1058,17 @@ export default function App() {
   const lagStartedAtRef = useRef<number | null>(null);
   const lagFrameStatsRef = useRef<LagFrameStats>({ ...EMPTY_LAG_STATS, samples: [] });
   const lagTabEventsRef = useRef<LagTabEvent[]>([]);
+  const lagPageEventsRef = useRef<LagPageEvent[]>([]);
   const pendingTabRef = useRef<{ from: AppTab; to: AppTab; at: number } | null>(null);
+  const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null } | null>(null);
+  const activeTabRef = useRef<AppTab>(activeTab);
+  activeTabRef.current = activeTab;
 
   const handleTabSelect = useCallback((nextTab: AppTab) => {
     if (lagMonitoring && nextTab !== activeTab) {
-      pendingTabRef.current = { from: activeTab, to: nextTab, at: Date.now() };
+      const requestedAt = Date.now();
+      pendingTabRef.current = { from: activeTab, to: nextTab, at: requestedAt };
+      pendingPageRef.current = { from: activeTab, to: nextTab, at: requestedAt, eventIndex: null };
     }
     setActiveTab(nextTab);
   }, [activeTab, lagMonitoring]);
@@ -1067,7 +1087,15 @@ export default function App() {
           stats.droppedFrames += 1;
           if (duration > 50) stats.severeFrames += 1;
           if (duration > 100) stats.stalls += 1;
-          if (stats.samples.length < 120) stats.samples.push(Math.round(duration * 10) / 10);
+          if (stats.samples.length < 120) {
+            const intervalMs = Math.round(duration * 10) / 10;
+            stats.samples.push(intervalMs);
+            stats.sampleDetails.push({
+              at: new Date(Date.now()).toISOString(),
+              intervalMs,
+              tab: activeTabRef.current,
+            });
+          }
         }
       }
       previousFrameAt = timestamp;
@@ -1080,19 +1108,56 @@ export default function App() {
   useEffect(() => {
     const pending = pendingTabRef.current;
     if (!lagMonitoring || !pending || pending.to !== activeTab) return;
+    const committedAt = Date.now();
     lagTabEventsRef.current.push({
       from: pending.from,
       to: pending.to,
-      latencyMs: Date.now() - pending.at,
+      latencyMs: committedAt - pending.at,
       at: new Date(pending.at).toISOString(),
     });
+    const pagePending = pendingPageRef.current;
+    if (pagePending && pagePending.to === activeTab) {
+      const pageEvent: LagPageEvent = {
+        screen: activeTab,
+        from: pagePending.from,
+        requestedAt: new Date(pagePending.at).toISOString(),
+        committedAt: new Date(committedAt).toISOString(),
+        layoutAt: null,
+        firstFrameAt: null,
+        requestToCommitMs: committedAt - pagePending.at,
+        requestToLayoutMs: null,
+        requestToFirstFrameMs: null,
+      };
+      lagPageEventsRef.current.push(pageEvent);
+      pagePending.eventIndex = lagPageEventsRef.current.length - 1;
+    }
     pendingTabRef.current = null;
   }, [activeTab, lagMonitoring]);
 
+  const handleSymbolsLayout = () => {
+    const pending = pendingPageRef.current;
+    if (!lagMonitoring || !pending || pending.to !== "symbols" || pending.eventIndex === null) return;
+    const event = lagPageEventsRef.current[pending.eventIndex];
+    if (!event || event.layoutAt !== null) return;
+    const layoutAt = Date.now();
+    event.layoutAt = new Date(layoutAt).toISOString();
+    event.requestToLayoutMs = layoutAt - pending.at;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const firstFrameAt = Date.now();
+        event.firstFrameAt = new Date(firstFrameAt).toISOString();
+        event.requestToFirstFrameMs = firstFrameAt - pending.at;
+        if (pendingPageRef.current === pending) pendingPageRef.current = null;
+      });
+    });
+  };
+
   const startLagMonitoring = () => {
-    lagFrameStatsRef.current = { ...EMPTY_LAG_STATS, samples: [] };
+    lagFrameStatsRef.current = { ...EMPTY_LAG_STATS, samples: [], sampleDetails: [] };
     lagTabEventsRef.current = [];
+    lagPageEventsRef.current = [];
     pendingTabRef.current = null;
+    pendingPageRef.current = null;
     lagStartedAtRef.current = Date.now();
     setLagReport("");
     setLagReportSummary("");
@@ -1135,7 +1200,8 @@ export default function App() {
         intervals_over_100ms: stats.stalls,
         maximum_interval_ms: Math.round(stats.maxFrameMs * 10) / 10,
         sampled_slow_intervals_ms: stats.samples,
-        note: "JavaScript requestAnimationFrame intervals; this is a JS-thread responsiveness indicator, not a native GPU frame profiler.",
+        sampled_slow_interval_details: stats.sampleDetails,
+        note: "JavaScript requestAnimationFrame intervals; this is a JS-thread responsiveness indicator, not a native GPU frame profiler. Each slow sample includes its wall-clock timestamp and active tab.",
       },
       tab_navigation: {
         transition_count: events.length,
@@ -1144,6 +1210,7 @@ export default function App() {
           : null,
         transitions: events,
       },
+      page_render_events: [...lagPageEventsRef.current],
       current_tab_at_stop: activeTab,
     };
     const reportText = JSON.stringify(report, null, 2);
@@ -1154,6 +1221,7 @@ export default function App() {
     setLagStatus("گزارش آماده است؛ آن را کپی کنید و برای تحلیل بفرستید.");
     setLagMonitoring(false);
     pendingTabRef.current = null;
+    pendingPageRef.current = null;
   };
 
   const copyLagReport = async () => {
@@ -1638,8 +1706,16 @@ export default function App() {
   );
 
   useEffect(() => {
-    setVisibleSymbolCount(30);
+    setVisibleSymbolCount(10);
   }, [symbolFilter, normalizedSymbolQuery]);
+
+  useEffect(() => {
+    if (activeTab !== "symbols" || visibleSymbolCount >= visibleAttentionItems.length) return;
+    const timer = setTimeout(() => {
+      setVisibleSymbolCount((count) => Math.min(count + 10, visibleAttentionItems.length));
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [activeTab, visibleSymbolCount, visibleAttentionItems.length]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -1765,7 +1841,7 @@ export default function App() {
             </View>
           </View>
         ) : activeTab === "symbols" ? (
-          <View style={styles.screen}>
+          <View style={styles.screen} onLayout={handleSymbolsLayout}>
             <Text style={styles.eyebrow}>MARKET SYMBOL EXPLORER</Text>
             <Text style={styles.sectionTitle}>بررسی نمادها</Text>
             {selectedSymbol ? (
@@ -1907,17 +1983,20 @@ export default function App() {
                         ? "برای رتبه‌بندی درون‌روزی کامل، داده معتبر ۱، ۵ و ۱۵ دقیقه‌ای، VWAP و دفتر سفارش لازم است."
                         : "برای رتبه‌بندی چندروزه، تاریخچه روزانه معتبر، ATR، حمایت/مقاومت و داده تعدیل‌شده لازم است."}</Text>
                     </View>
+                    {visibleSymbolCount < visibleAttentionItems.length ? (
+                      <Text style={styles.detail}>در حال آماده‌سازی فهرست: {Math.min(visibleSymbolCount, visibleAttentionItems.length)} از {visibleAttentionItems.length} نماد</Text>
+                    ) : null}
                     {visibleAttentionItems.slice(0, visibleSymbolCount).map((item, index) => (
                       <SymbolAttentionRow key={`${item.row.normalizedSymbol}-${index}`} item={item} onSelect={setSelectedSymbol} />
                     ))}
                     {visibleSymbolCount < visibleAttentionItems.length ? (
                       <TouchableOpacity
                         accessibilityRole="button"
-                        onPress={() => setVisibleSymbolCount((count) => Math.min(count + 30, visibleAttentionItems.length))}
+                        onPress={() => setVisibleSymbolCount((count) => Math.min(count + 10, visibleAttentionItems.length))}
                         style={styles.secondaryButton}
                       >
                         <Text style={styles.secondaryButtonText}>
-                          نمایش ۳۰ نماد دیگر ({visibleAttentionItems.length - visibleSymbolCount} باقی‌مانده)
+                          نمایش ۱۰ نماد دیگر ({visibleAttentionItems.length - visibleSymbolCount} باقی‌مانده)
                         </Text>
                       </TouchableOpacity>
                     ) : null}
