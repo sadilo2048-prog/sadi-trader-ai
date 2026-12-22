@@ -118,7 +118,7 @@ function parseTsetmcEventTime(dateInput: unknown, timeInput: unknown): {
 }
 
 function candidateOrderBookKeys(item: Record<string, unknown>): string[] {
-  return Object.keys(item).filter((key) => /(best.?limit|bid|ask|buy|sell|order|dem|meof|me)/i.test(key)).sort();
+  return Object.keys(item).filter((key) => /(best.?limit|bid|ask|buy|sell|order|dem|meof)/i.test(key)).sort();
 }
 
 export function normalizeMarketWatchRows(rows: unknown[]): MarketWatchNormalizedRow[] {
