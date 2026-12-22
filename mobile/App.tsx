@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { calculateSymbolChange } from "./symbol-detail";
+import { filterMarketAttention, rankMarketAttention, type MarketAttentionItem } from "./market-radar";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -20,7 +21,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.5.2";
+const APP_VERSION = "0.6.0";
 
 type Probe = {
   source: string;
@@ -943,6 +944,8 @@ export default function App() {
   const [symbolsLoadError, setSymbolsLoadError] = useState("");
   const [symbolsReloadKey, setSymbolsReloadKey] = useState(0);
   const [symbolQuery, setSymbolQuery] = useState("");
+  const [symbolFilter, setSymbolFilter] = useState<"all" | "active" | "gainers" | "losers" | "inactive">("all");
+  const [radarMode, setRadarMode] = useState<"intraday" | "swing">("intraday");
   const [selectedSymbol, setSelectedSymbol] = useState<ReturnType<typeof normalizeMarketWatchRows>[number] | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [watchlistInput, setWatchlistInput] = useState("");
@@ -1401,6 +1404,12 @@ export default function App() {
     setCopyStatus("گزارش کپی شد؛ آن را همین‌جا برای تحلیل ارسال کنید.");
   };
 
+  const attentionItems = rankMarketAttention(marketRows);
+  const visibleAttentionItems = filterMarketAttention(attentionItems, symbolFilter)
+    .filter(({ row }) => row.symbol && (!symbolQuery.trim() ||
+      normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery))))
+    .slice(0, 150);
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
@@ -1678,16 +1687,48 @@ export default function App() {
                 ) : (
                   <>
                     <Text style={styles.detail}>{marketRows.length} ردیف از دیده‌بان TSETMC · تازگی همه نمادها نامشخص</Text>
-                    {marketRows.filter((row) => row.symbol && (!symbolQuery.trim() || normalizeTickerSymbol(row.symbol).includes(normalizeTickerSymbol(symbolQuery)))).slice(0, 150).map((row, index) => (
+                    <View style={styles.card}>
+                      <Text style={styles.cardTitle}>رادار توجه بازار</Text>
+                      <Text style={styles.detail}>مرتب‌سازی پیش‌فرض بر اساس رتبه نسبی فعالیت در همین snapshot؛ این امتیاز آزمایشی است و سیگنال خرید یا فروش نیست.</Text>
+                      <View style={styles.radarFilterRow}>
+                        {[
+                          ["all", "همه"],
+                          ["active", "دارای فعالیت"],
+                          ["gainers", "مثبت"],
+                          ["losers", "منفی"],
+                          ["inactive", "بدون فعالیت تأییدشده"],
+                        ].map(([value, label]) => (
+                          <TouchableOpacity key={value} accessibilityRole="button" onPress={() => setSymbolFilter(value as typeof symbolFilter)} style={[styles.radarFilter, symbolFilter === value && styles.radarFilterActive]}>
+                            <Text style={[styles.radarFilterText, symbolFilter === value && styles.radarFilterTextActive]}>{label}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <View style={styles.radarFilterRow}>
+                        <TouchableOpacity accessibilityRole="button" onPress={() => setRadarMode("intraday")} style={[styles.radarMode, radarMode === "intraday" && styles.radarFilterActive]}>
+                          <Text style={[styles.radarFilterText, radarMode === "intraday" && styles.radarFilterTextActive]}>درون‌روزی</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" onPress={() => setRadarMode("swing")} style={[styles.radarMode, radarMode === "swing" && styles.radarFilterActive]}>
+                          <Text style={[styles.radarFilterText, radarMode === "swing" && styles.radarFilterTextActive]}>چندروزه</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={styles.warningText}>امتیاز فرصت معاملاتی فعلاً مسدود است: تازگی اختصاصی نماد، تاریخچه کندل، دفتر سفارش و فاصله خرید/فروش هنوز در داده‌های تأییدشده موجود نیست.</Text>
+                      <Text style={styles.detail}>{radarMode === "intraday"
+                        ? "برای رتبه‌بندی درون‌روزی کامل، داده معتبر ۱، ۵ و ۱۵ دقیقه‌ای، VWAP و دفتر سفارش لازم است."
+                        : "برای رتبه‌بندی چندروزه، تاریخچه روزانه معتبر، ATR، حمایت/مقاومت و داده تعدیل‌شده لازم است."}</Text>
+                    </View>
+                    {visibleAttentionItems.map(({ row, score, rank, dailyChangePct, reasons }, index) => (
                       <TouchableOpacity key={`${row.normalizedSymbol}-${index}`} accessibilityRole="button" onPress={() => setSelectedSymbol(row)} style={styles.symbolListRow}>
                         <View style={styles.symbolListPriceBlock}>
                           <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
                           <Text style={styles.watchlistMeta}>{row.last !== null ? "آخرین" : "پایانی"}</Text>
+                          <Text style={styles.radarScore}>{score === null ? "رتبه نامشخص" : `توجه ${formatMarketNumber(score)}٪ · رتبه ${rank}`}</Text>
+                          {dailyChangePct !== null ? <Text style={styles.watchlistMeta}>تغییر روزانه: {formatMarketNumber(dailyChangePct)}٪</Text> : null}
                         </View>
                         <View style={styles.symbolListNameBlock}>
                           <Text style={styles.watchlistSymbol}>{row.symbol}</Text>
                           <Text style={styles.detail} numberOfLines={1}>{row.description || "شرح ناموجود"}</Text>
                           <Text style={styles.watchlistMeta}>تازگی: نامشخص</Text>
+                          <Text style={styles.watchlistMeta} numberOfLines={1}>{reasons[0]}</Text>
                         </View>
                       </TouchableOpacity>
                     ))}
@@ -1954,6 +1995,13 @@ const styles = StyleSheet.create({
   symbolListNameBlock: { flex: 1, alignItems: "flex-end", gap: 4 },
   symbolListPriceBlock: { minWidth: 92, alignItems: "flex-start", gap: 3 },
   symbolListPrice: { color: "#e5c76c", fontSize: 15, fontWeight: "800" },
+  radarFilterRow: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 7 },
+  radarFilter: { borderWidth: 1, borderColor: "#51452b", borderRadius: 18, paddingVertical: 7, paddingHorizontal: 10 },
+  radarMode: { flex: 1, borderWidth: 1, borderColor: "#51452b", borderRadius: 10, paddingVertical: 10, alignItems: "center" },
+  radarFilterActive: { backgroundColor: "#d4af37", borderColor: "#d4af37" },
+  radarFilterText: { color: "#c9c2ad", fontSize: 11, fontWeight: "700" },
+  radarFilterTextActive: { color: "#111111" },
+  radarScore: { color: "#d4af37", fontSize: 11, fontWeight: "700" },
   symbolMetricRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#302d26", gap: 12 },
   symbolMetricLabel: { color: "#aaa69b", fontSize: 12, textAlign: "right", flex: 1 },
   symbolMetricValue: { color: "#eee7d5", fontSize: 13, fontWeight: "700", textAlign: "left" },
