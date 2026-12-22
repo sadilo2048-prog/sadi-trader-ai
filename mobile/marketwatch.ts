@@ -88,11 +88,11 @@ function parseTsetmcEventTime(dateInput: unknown, timeInput: unknown): {
   timestamp: string | null;
   status: "candidate_unverified" | "not_provided" | "invalid";
 } {
-  const rawDate = String(dateInput ?? "").replace(/\\D/g, "");
-  const rawTime = String(timeInput ?? "").replace(/\\D/g, "").padStart(6, "0");
+  const rawDate = String(dateInput ?? "").replace(/\D/g, "");
+  const rawTime = String(timeInput ?? "").replace(/\D/g, "").padStart(6, "0");
   if (!rawDate && !String(timeInput ?? "").trim()) return { date: null, time: null, timestamp: null, status: "not_provided" };
   if (!rawDate || !String(timeInput ?? "").trim()) {
-    return { date: /^\\d{8}$/.test(rawDate) ? rawDate : null, time: /^\\d{6}$/.test(rawTime) ? rawTime : null, timestamp: null, status: "invalid" };
+    return { date: /^\d{8}$/.test(rawDate) ? rawDate : null, time: /^\d{6}$/.test(rawTime) ? rawTime : null, timestamp: null, status: "invalid" };
   }
   const year = Number(rawDate.slice(0, 4));
   const month = Number(rawDate.slice(4, 6));
@@ -101,11 +101,11 @@ function parseTsetmcEventTime(dateInput: unknown, timeInput: unknown): {
   const minute = Number(rawTime.slice(2, 4));
   const second = Number(rawTime.slice(4, 6));
   const date = new Date(Date.UTC(year, month - 1, day));
-  const validDate = /^\\d{8}$/.test(rawDate) && month >= 1 && month <= 12 && day >= 1 &&
+  const validDate = /^\d{8}$/.test(rawDate) && month >= 1 && month <= 12 && day >= 1 &&
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  const validTime = /^\\d{6}$/.test(rawTime) && hour <= 23 && minute <= 59 && second <= 59;
+  const validTime = /^\d{6}$/.test(rawTime) && hour <= 23 && minute <= 59 && second <= 59;
   if (!validDate || !validTime) {
-    return { date: /^\\d{8}$/.test(rawDate) ? rawDate : null, time: /^\\d{6}$/.test(rawTime) ? rawTime : null, timestamp: null, status: "invalid" };
+    return { date: /^\d{8}$/.test(rawDate) ? rawDate : null, time: /^\d{6}$/.test(rawTime) ? rawTime : null, timestamp: null, status: "invalid" };
   }
   const normalizedDate = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
   const normalizedTime = `${rawTime.slice(0, 2)}:${rawTime.slice(2, 4)}:${rawTime.slice(4, 6)}`;
