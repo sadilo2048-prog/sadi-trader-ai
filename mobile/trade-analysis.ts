@@ -137,8 +137,9 @@ function estimateTradePlan(
   score: number,
   reasons: string[],
 ): TradeAnalysis {
-  const entryLow = Math.max(support, price - atr * 0.25);
+  const entryLow = support;
   const entryHigh = Math.min(price, support + atr * 0.35);
+  const validEntryZone = entryHigh >= entryLow;
   const stopLoss = Math.min(support - atr * 0.5, entryLow - atr * 0.5);
   const riskPerShare = Math.max(0, entryLow - stopLoss);
   const target1 = Math.min(resistance, entryLow + riskPerShare * 1.5);
@@ -146,11 +147,11 @@ function estimateTradePlan(
   const riskBudget = input.capitalToman * (input.maxRiskPct / 100);
   const riskShares = riskPerShare > 0 ? Math.floor(riskBudget / riskPerShare) : 0;
   const capitalShares = entryHigh > 0 ? Math.floor((input.capitalToman * input.maxPositionPct / 100) / entryHigh) : 0;
-  const positionShares = Math.max(0, Math.min(riskShares, capitalShares));
+  const positionShares = validEntryZone ? Math.max(0, Math.min(riskShares, capitalShares)) : 0;
   const costPct = (input.feePctPerSide + input.slippagePctPerSide) / 100;
   const netReturn = (target: number) => ((target - entryLow) / entryLow - costPct * 2) * positionShares * entryLow;
   const estimatedLoss = (entryLow - stopLoss + entryLow * costPct * 2) * positionShares;
-  const scoreEligible = score >= 65 && target1 > entryLow && positionShares > 0;
+  const scoreEligible = score >= 65 && validEntryZone && target1 > entryLow && positionShares > 0;
   return {
     symbol: input.symbol,
     horizon: input.horizon,
@@ -167,7 +168,7 @@ function estimateTradePlan(
     target2,
     estimatedHoldingTradingDays: HORIZON_DAYS[input.horizon],
     positionShares,
-    capitalAtRiskToman: riskBudget,
+    capitalAtRiskToman: estimatedLoss,
     estimatedNetProfitAtTarget1Toman: netReturn(target1),
     estimatedNetProfitAtTarget2Toman: netReturn(target2),
     estimatedLossAtStopToman: estimatedLoss,
