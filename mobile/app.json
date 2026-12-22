@@ -19,7 +19,7 @@
         "llama.rn",
         {
           "forceCxx20": true,
-          "enableOpenCL": false
+          "enableOpenCLAndHexagon": false
         }
       ]
     ],
@@ -27,6 +27,7 @@
       "package": "com.sadi.traderai",
       "versionCode": 21,
       "permissions": []
-    }
+    },
+    "newArchEnabled": true
   }
 }

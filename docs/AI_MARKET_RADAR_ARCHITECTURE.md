@@ -70,7 +70,7 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 
 ## Multi-factor stock feature engine — 2026-12-23
 
-- Added `mobile/market-features.ts`: EMA20/50 trend, RSI14, MACD histogram approximation, Bollinger position, ATR%, relative volume, 20-session relative strength vs benchmark, bid/ask spread, order-book imbalance, and turnover ratio.
+- Added `mobile/market-features.ts`: EMA20/50 trend, RSI14, MACD histogram, Bollinger position, ATR%, relative volume, 20-session relative strength vs benchmark, bid/ask spread, order-book imbalance, and turnover ratio.
 - All feature calculations require verified instrument identity, fresh daily/intraday/benchmark timestamps, sufficient candle history, valid order-book depth, turnover baselines, and a market regime that permits new candidates. Missing/stale evidence blocks the score.
 - This is a deterministic research feature layer, not a trained ML model and not a live buy/sell signal. RSI uses Wilder smoothing and MACD histogram uses the standard EMA12/EMA26/EMA9 structure; calculations are covered by deterministic tests.
 - Added deterministic tests for bounded indicators, stale-data rejection, unverified identity rejection, and bearish-regime veto.
@@ -91,3 +91,13 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 - External market/source text is passed as JSON data in the user message, not inserted into system instructions.
 - Added tests for grounding, limitations propagation, empty and oversized questions.
 - Candidate offline model for evaluation: `ggml-org/Qwen3-1.7B-GGUF:Q4_K_M` (about 1.28 GB, Apache-2.0, multilingual 100+ languages). This is only a candidate, not installed or tested. `llama.rn` supports the current React Native generation and Expo config plugin, but a custom native development/release build is required; the target Xiaomi 13T CPU performance, Persian quality, RAM/heat/battery and model loading must be measured before enabling it.
+
+
+## Offline inference integration — 2026-12-23
+
+- Added `llama.rn@0.13.0` and Expo SDK 54-compatible `expo-file-system@~19.0.24`; Android New Architecture is explicitly enabled. OpenCL/Hexagon acceleration is disabled because the target Xiaomi 13T is a MediaTek device; inference starts on CPU to avoid assuming Qualcomm hardware.
+- Added explicit-download model manager for `ggml-org/Qwen3-1.7B-GGUF`, pinned to commit `daeb8e2d528a760970442092f6bf1e55c3b659eb`, Q4_K_M file size 1.28 GB, Apache-2.0, published SHA-256 `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`. The app currently checks HTTP success and minimum file size only; it does not calculate the local SHA-256, so integrity status remains explicitly unverified.
+- The model is not bundled in the APK and is not downloaded at startup. The user must explicitly download it, then load it into memory. Inference uses a bounded 4096-token context, four CPU threads, no GPU layers, no thinking mode, and a 384-token response limit.
+- Added a Persian offline assistant panel with download/load/unload controls and a question box. The assistant receives only current partial evidence plus explicit missing-data limitations; it cannot place orders.
+- Native runtime compatibility is not yet considered complete until an Android native smoke build succeeds and the app is tested on the actual Xiaomi 13T for model load time, tokens/sec, memory pressure, heat, battery and Persian response quality.
+- The current model is a small local explainer, not a financial forecasting model. All numeric market features and risk decisions remain deterministic and separately testable.

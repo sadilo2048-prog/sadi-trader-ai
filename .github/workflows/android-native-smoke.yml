@@ -1,0 +1,42 @@
+name: Android native runtime smoke test
+
+on:
+  push:
+    branches:
+      - "prototype/**"
+    paths:
+      - "mobile/app.json"
+      - "mobile/package.json"
+      - "mobile/offline-model.ts"
+      - "mobile/App.tsx"
+      - ".github/workflows/android-native-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-native-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install dependencies and native llama artifacts
+        working-directory: mobile
+        run: npm install
+      - name: Generate Android native project and apply config plugins
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile Android debug APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Verify debug APK
+        run: test -s mobile/android/app/build/outputs/apk/debug/app-debug.apk
