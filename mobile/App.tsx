@@ -53,7 +53,7 @@ const SymbolAttentionRow = React.memo(function SymbolAttentionRow({ item, onSele
 });
 
 
-type AppTab = "dashboard" | "watchlist" | "symbols" | "diagnostics" | "version";
+type AppTab = "dashboard" | "radar" | "watchlist" | "symbols" | "diagnostics" | "version";
 
 const TabNavigation = React.memo(function TabNavigation(props: {
   activeTab: AppTab;
@@ -65,6 +65,9 @@ const TabNavigation = React.memo(function TabNavigation(props: {
     <View style={styles.tabs}>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "dashboard" }} onPress={() => onSelect("dashboard")} style={[styles.tab, activeTab === "dashboard" && styles.activeTab]}>
         <Text style={[styles.tabText, activeTab === "dashboard" && styles.activeTabText]}>داشبورد</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "radar" }} onPress={() => onSelect("radar")} style={[styles.tab, activeTab === "radar" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "radar" && styles.activeTabText]}>رادار AI</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "watchlist" }} onPress={() => onSelect("watchlist")} style={[styles.tab, activeTab === "watchlist" && styles.activeTab]}>
         <Text style={[styles.tabText, activeTab === "watchlist" && styles.activeTabText]}>واچ‌لیست</Text>
@@ -1777,7 +1780,101 @@ export default function App() {
         <TabNavigation activeTab={activeTab} onSelect={handleTabSelect} onResetSelectedSymbol={setSelectedSymbol} />
 
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
-        {activeTab === "dashboard" ? (
+        {activeTab === "radar" ? (
+          <View style={styles.screen}>
+            <Text style={styles.eyebrow}>SADI / QUANTITATIVE MARKET RADAR</Text>
+            <Text style={styles.sectionTitle}>رادار هوشمند بازار</Text>
+            <Text style={styles.subtitle}>پایش چندمنبعی، تحلیل چندافقی و مدیریت ریسک</Text>
+
+            <View style={styles.dashboardHero}>
+              <Text style={styles.dashboardHeroLabel}>وضعیت موتور هوشمند</Text>
+              <Text style={styles.dashboardHeroValue}>حالت توسعه ایمن</Text>
+              <Text style={styles.dashboardHeroHint}>
+                موتورهای محاسباتی و کنترل کیفیت در حال تکمیل‌اند. تا تأیید داده زنده، هویت نماد و تاریخچه، هیچ پیشنهاد معاملاتی قطعی نمایش داده نمی‌شود.
+              </Text>
+              <View style={styles.radarStatusPill}>
+                <View style={styles.radarStatusDot} />
+                <Text style={styles.radarStatusText}>بدون ارسال سفارش · فقط تحلیل و هشدار دستی</Text>
+              </View>
+            </View>
+
+            <View style={styles.metricRow}>
+              <View style={styles.metricCard}>
+                <Text style={styles.metricLabel}>مدل زبانی آفلاین</Text>
+                <Text style={styles.metricValue}>در مرحله اتصال</Text>
+                <Text style={styles.detail}>مدل Qwen3 کوچک به‌عنوان گزینه آزمایشی</Text>
+              </View>
+              <View style={styles.metricCard}>
+                <Text style={styles.metricLabel}>موتور تحلیل</Text>
+                <Text style={styles.metricValue}>چندلایه</Text>
+                <Text style={styles.detail}>روند، مومنتوم، نقدشوندگی و ریسک</Text>
+              </View>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>سه افق نوسان‌گیری</Text>
+                <Text style={styles.radarStatusText}>تحلیل مشروط به داده</Text>
+              </View>
+              {[
+                { title: "کوتاه‌مدت", period: "۱ تا ۲ روز", detail: "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای + دفتر سفارش" },
+                { title: "میان‌مدت", period: "۳ تا ۷ روز", detail: "روند روزانه، قدرت نسبی و حجم نسبی" },
+                { title: "موجی", period: "۱ تا ۴ هفته", detail: "تاریخچه تعدیل‌شده، رژیم بازار و رویدادهای شرکتی" },
+              ].map((item) => (
+                <View key={item.title} style={styles.radarHorizonRow}>
+                  <View style={styles.radarHorizonPeriod}>
+                    <Text style={styles.radarHorizonPeriodText}>{item.period}</Text>
+                  </View>
+                  <View style={styles.radarHorizonCopy}>
+                    <Text style={styles.cardTitle}>{item.title}</Text>
+                    <Text style={styles.detail}>{item.detail}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>کنترل کیفیت داده بازار</Text>
+              <View style={styles.radarEvidenceRow}>
+                <Text style={styles.radarEvidenceState}>در حال اعتبارسنجی</Text>
+                <Text style={styles.detail}>قیمت نماد و timestamp منبع</Text>
+              </View>
+              <View style={styles.radarEvidenceRow}>
+                <Text style={styles.radarEvidenceState}>آزمایشی</Text>
+                <Text style={styles.detail}>دفتر سفارش و عمق خرید/فروش</Text>
+              </View>
+              <View style={styles.radarEvidenceRow}>
+                <Text style={styles.radarEvidenceState}>در انتظار تاریخچه</Text>
+                <Text style={styles.detail}>کندل‌ها و پهنای کل بازار</Text>
+              </View>
+              <Text style={styles.warningText}>
+                داده کهنه، متناقض یا با شناسه نامطمئن از محاسبه فرصت حذف می‌شود؛ قیمت دریافت‌شده در گوشی جای timestamp واقعی منبع را نمی‌گیرد.
+              </Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>هشدارهای خرید و فروش</Text>
+              <View style={styles.radarEvidenceRow}>
+                <Text style={styles.radarEvidenceState}>صدای مجزا آماده</Text>
+                <Text style={styles.detail}>هشدار فرصت خرید</Text>
+              </View>
+              <View style={styles.radarEvidenceRow}>
+                <Text style={styles.radarEvidenceState}>صدای مجزا آماده</Text>
+                <Text style={styles.detail}>هشدار خروج و افزایش ریسک</Text>
+              </View>
+              <Text style={styles.warningText}>
+                کانال‌ها و صداها تعریف شده‌اند؛ اتصال به سیگنال زنده و اعلان سروری هنگام بسته بودن برنامه هنوز تکمیل نشده است.
+              </Text>
+            </View>
+
+            <View style={styles.notice}>
+              <Text style={styles.noticeTitle}>اصل طراحی رادار</Text>
+              <Text style={styles.noticeText}>
+                اول صحت داده، بعد تحلیل، سپس ارزیابی ریسک و در نهایت هشدار. هوش مصنوعی فقط نتایج محاسبات قابل‌ردیابی را توضیح می‌دهد و اجازه ساختن قیمت یا سیگنال ندارد.
+              </Text>
+            </View>
+          </View>
+        ) : activeTab === "dashboard" ? (
           <View style={styles.screen}>
             <Text style={styles.eyebrow}>SADI / MARKET INTELLIGENCE</Text>
             <Text style={styles.title}>SADI TRADER AI</Text>
@@ -2410,6 +2507,15 @@ const styles = StyleSheet.create({
   radarFilterText: { color: "#c9c2ad", fontSize: 11, fontWeight: "700" },
   radarFilterTextActive: { color: "#111111" },
   radarScore: { color: "#d4af37", fontSize: 11, fontWeight: "700" },
+  radarStatusPill: { alignSelf: "flex-end", flexDirection: "row-reverse", alignItems: "center", gap: 8, borderWidth: 1, borderColor: "#51452b", borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11, marginTop: 4 },
+  radarStatusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#d4af37" },
+  radarStatusText: { color: "#c9c2ad", fontSize: 10, fontWeight: "700", textAlign: "right" },
+  radarHorizonRow: { flexDirection: "row-reverse", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: "#302d26", paddingVertical: 12 },
+  radarHorizonPeriod: { minWidth: 82, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, backgroundColor: "#211b0d", borderWidth: 1, borderColor: "#6d5827" },
+  radarHorizonPeriodText: { color: "#e5c76c", fontWeight: "800", textAlign: "center", fontSize: 12 },
+  radarHorizonCopy: { flex: 1, alignItems: "flex-end", gap: 4 },
+  radarEvidenceRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "#302d26" },
+  radarEvidenceState: { color: "#d4af37", fontSize: 11, fontWeight: "700", textAlign: "left" },
   symbolMetricRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#302d26", gap: 12 },
   symbolMetricLabel: { color: "#aaa69b", fontSize: 12, textAlign: "right", flex: 1 },
   symbolMetricValue: { color: "#eee7d5", fontSize: 13, fontWeight: "700", textAlign: "left" },
