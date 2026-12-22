@@ -18,6 +18,25 @@ const rows = normalizeMarketWatchRows([
     pClosing: 0,
   },
   {
+    lva: "شناسه‌دار",
+    insCode: "123456789",
+    insID: "IRO1TEST0001",
+    cIsin: "IRO1COMPANY0001",
+    dEven: "20261223",
+    hEven: "09:31:05",
+    bestLimits: [{ buy: 1, sell: 2 }],
+    pMeDem: 123,
+  },
+  {
+    lva: "cIsin-فقط",
+    cIsin: "IRO1COMPANY0002",
+  },
+  {
+    lva: "زمان-نامعتبر",
+    dEven: "20261345",
+    hEven: "29:99:99",
+  },
+  {
     lva: "نماد۲",
     pdv: 0,
     pDrCotVal: 12345,
@@ -32,7 +51,15 @@ const rows = normalizeMarketWatchRows([
 ]);
 
 assert(rows[0].last === 84200 && rows[0].lastSource === "pdv", "compact last price must take precedence");
-assert(rows[0].isin === null, "ISIN should remain null when the source does not provide it");
+assert(rows[0].isin === null, "Instrument ISIN should remain null when the source does not provide it");
+assert(rows[3].isin === "IRO1TEST0001", "Instrument ISIN must come from insID, not issuer cIsin");
+assert(rows[3].companyIsin === "IRO1COMPANY0001", "Issuer cIsin must be preserved separately");
+assert(rows[3].instrumentCode === "123456789", "TSETMC insCode must be preserved separately");
+assert(rows[3].sourceTimestampCandidate === "2026-12-23T09:31:05+03:30", "valid event date/time should be retained as an unverified candidate");
+assert(rows[3].sourceTimestampStatus === "candidate_unverified", "event time must not be promoted to verified freshness");
+assert(rows[3].orderBookCandidateKeys.includes("bestLimits") && rows[3].orderBookCandidateKeys.includes("pMeDem"), "possible order-book keys should be inventoried without assuming their schema");
+assert(rows[4].isin === null && rows[4].companyIsin === "IRO1COMPANY0002", "issuer cIsin alone must never be treated as instrument ISIN");
+assert(rows[5].sourceTimestampCandidate === null && rows[5].sourceTimestampStatus === "invalid", "invalid event date/time must be rejected");
 assert(rows[0].close === 86373 && rows[0].closeSource === "pcl", "compact close must take precedence");
 assert(rows[0].tradeCount === 155 && rows[0].volume === 635 && rows[0].turnover === 54846924000, "activity fields must map");
 assert(rows[0].hasPositiveActivity && rows[0].activityStatus === "positive", "positive activity must be distinct");

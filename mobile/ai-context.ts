@@ -23,6 +23,12 @@ export type AiMarketContext = {
     volume: number | null;
     turnover: number | null;
     tradeCount: number | null;
+    instrumentCode: string | null;
+    instrumentId: string | null;
+    companyIsin: string | null;
+    sourceTimestampCandidate: string | null;
+    sourceTimestampStatus: "candidate_unverified" | "not_provided" | "invalid";
+    orderBookCandidateKeys: string[];
   }>;
 };
 
@@ -59,6 +65,12 @@ export function buildAiMarketContext(
   if (insights.some((item) => item.status === "missing")) limitations.push("برخی نمادها در snapshot فعلی وجود ندارند.");
   limitations.push("این زمینه فقط برای خلاصه توصیفی است؛ تولید سیگنال یا توصیه معامله غیرفعال است.");
   limitations.push("شناسه ابزار و کیفیت تاریخچه قیمت هنوز باید مستقل اعتبارسنجی شوند.");
+  if (matched.some(({ row }) => row.sourceTimestampStatus === "candidate_unverified")) {
+    limitations.push("زمان dEven/hEven فقط candidate_unverified است؛ تا اعتبارسنجی مستندات و نمونه‌های زنده، تازگی قطعی محسوب نمی‌شود.");
+  }
+  if (matched.some(({ row }) => row.orderBookCandidateKeys.length > 0)) {
+    limitations.push("کلیدهای احتمالی دفتر سفارش فقط شناسایی شده‌اند؛ ساختار، سمت سفارش و واحدهای آن‌ها هنوز تأیید نشده است.");
+  }
 
   return {
     generatedAt,
@@ -80,6 +92,12 @@ export function buildAiMarketContext(
       volume: row.volume,
       turnover: row.turnover,
       tradeCount: row.tradeCount,
+      instrumentCode: row.instrumentCode,
+      instrumentId: row.isin,
+      companyIsin: row.companyIsin,
+      sourceTimestampCandidate: row.sourceTimestampCandidate,
+      sourceTimestampStatus: row.sourceTimestampStatus,
+      orderBookCandidateKeys: row.orderBookCandidateKeys,
     })),
   };
 }

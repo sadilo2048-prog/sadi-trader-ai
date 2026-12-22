@@ -1,7 +1,15 @@
 export type MarketWatchNormalizedRow = {
   symbol: string;
   normalizedSymbol: string;
+  /** Instrument ISIN, not the issuer/company cIsin. */
   isin: string | null;
+  instrumentCode: string | null;
+  companyIsin: string | null;
+  sourceEventDate: string | null;
+  sourceEventTime: string | null;
+  sourceTimestampCandidate: string | null;
+  sourceTimestampStatus: "candidate_unverified" | "not_provided" | "invalid";
+  orderBookCandidateKeys: string[];
   description: string;
   last: number | null;
   close: number | null;
@@ -73,6 +81,43 @@ export function normalizeTickerSymbol(input: unknown): string {
     .toLowerCase();
 }
 
+
+function parseTsetmcEventTime(dateInput: unknown, timeInput: unknown): {
+  date: string | null;
+  time: string | null;
+  timestamp: string | null;
+  status: "candidate_unverified" | "not_provided" | "invalid";
+} {
+  const rawDate = String(dateInput ?? "").replace(/\\D/g, "");
+  const rawTime = String(timeInput ?? "").replace(/\\D/g, "").padStart(6, "0");
+  if (!rawDate && !timeInput) return { date: null, time: null, timestamp: null, status: "not_provided" };
+  const year = Number(rawDate.slice(0, 4));
+  const month = Number(rawDate.slice(4, 6));
+  const day = Number(rawDate.slice(6, 8));
+  const hour = Number(rawTime.slice(0, 2));
+  const minute = Number(rawTime.slice(2, 4));
+  const second = Number(rawTime.slice(4, 6));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const validDate = /^\\d{8}$/.test(rawDate) && month >= 1 && month <= 12 && day >= 1 &&
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  const validTime = /^\\d{6}$/.test(rawTime) && hour <= 23 && minute <= 59 && second <= 59;
+  if (!validDate || !validTime) {
+    return { date: /^\\d{8}$/.test(rawDate) ? rawDate : null, time: /^\\d{6}$/.test(rawTime) ? rawTime : null, timestamp: null, status: "invalid" };
+  }
+  const normalizedDate = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
+  const normalizedTime = `${rawTime.slice(0, 2)}:${rawTime.slice(2, 4)}:${rawTime.slice(4, 6)}`;
+  return {
+    date: normalizedDate,
+    time: normalizedTime,
+    timestamp: `${normalizedDate}T${normalizedTime}+03:30`,
+    status: "candidate_unverified",
+  };
+}
+
+function candidateOrderBookKeys(item: Record<string, unknown>): string[] {
+  return Object.keys(item).filter((key) => /(best.?limit|bid|ask|buy|sell|order|dem|meof|me)/i.test(key)).sort();
+}
+
 export function normalizeMarketWatchRows(rows: unknown[]): MarketWatchNormalizedRow[] {
   return rows.flatMap((row) => {
     if (!row || typeof row !== "object" || Array.isArray(row)) return [];
@@ -88,6 +133,7 @@ export function normalizeMarketWatchRows(rows: unknown[]): MarketWatchNormalized
     const tradeCount = numericField(item, "ztt", "zTotTran");
     const volume = numericField(item, "qtj", "qTotTran5J");
     const turnover = numericField(item, "qtc", "qTotCap");
+    const eventTime = parseTsetmcEventTime(item.dEven, item.hEven);
     const activityValues = [tradeCount, volume, turnover].filter((value): value is number => value !== null);
     const hasPositiveActivity = activityValues.some((value) => value > 0);
     const activityStatus = hasPositiveActivity
@@ -106,7 +152,14 @@ export function normalizeMarketWatchRows(rows: unknown[]): MarketWatchNormalized
     return [{
       symbol,
       normalizedSymbol: normalizeTickerSymbol(symbol),
-      isin: String(item.cIsin ?? item.isin ?? item.instrumentId ?? "").trim() || null,
+      isin: String(item.insID ?? item.instrumentID ?? item.instrumentId ?? item.isin ?? "").trim() || null,
+      instrumentCode: String(item.insCode ?? item.inscode ?? "").trim() || null,
+      companyIsin: String(item.cIsin ?? "").trim() || null,
+      sourceEventDate: eventTime.date,
+      sourceEventTime: eventTime.time,
+      sourceTimestampCandidate: eventTime.timestamp,
+      sourceTimestampStatus: eventTime.status,
+      orderBookCandidateKeys: candidateOrderBookKeys(item),
       description,
       last,
       close,
