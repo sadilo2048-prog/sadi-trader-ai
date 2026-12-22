@@ -34,7 +34,7 @@ const fresh = buildAiMarketContext(insights, {
 });
 assert(fresh.freshness === "fresh", "A recent source timestamp should be marked fresh");
 assert(fresh.instruments[0].instrumentCode === "555", "unique instrument code should reach AI context");
-assert(fresh.instruments[0].instrumentId === "IRO1FEMELI0001", "instrument ISIN should reach AI context separately from company ISIN");
+assert(fresh.instruments[0].instrumentId === "IRO1FOLAD0001", "instrument ISIN should reach AI context separately from company ISIN");
 assert(fresh.instruments[0].companyIsin === "IRO1COMPANY0001", "company ISIN should be retained as separate metadata");
 assert(fresh.instruments[0].sourceTimestampStatus === "candidate_unverified", "raw source event timestamp remains explicitly unverified");
 assert(fresh.instruments[0].orderBookCandidateKeys.includes("bestLimits"), "possible order book fields should reach context as unverified key inventory");
