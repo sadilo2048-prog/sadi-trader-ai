@@ -29,7 +29,7 @@ A received-at timestamp on the phone or server is not a source timestamp. Missin
 
 ## Alert policy
 
-Buy and sell alerts have distinct semantic channels and sound mappings. Repeated alerts with the same symbol, side and evidence key are suppressed during a cooldown. Native Android notification channels, actual sound assets and push delivery are not yet wired in this phase.
+Buy and sell alerts have distinct semantic channels and sound mappings. Repeated alerts with the same symbol, side and evidence key are suppressed during a cooldown. Two WAV assets and separate Android notification channels are configured, and a local notification helper is present. The helper is not yet called by a live signal producer, the app has no user-facing alert opt-in control yet, and remote push delivery is not configured.
 
 ## Background operation
 
@@ -37,7 +37,7 @@ A suspended Android app cannot be relied on for uninterrupted high-frequency pol
 
 ## Offline language model
 
-The app is Expo SDK 54 / React Native 0.81.5. A local GGUF runtime is not installed yet. Before choosing one, test Android native integration, ABI support, model license, Persian performance, RAM, thermal load, battery and startup latency on the target device. Until then, the deterministic engine and evidence-grounded assistant context are the AI foundation; do not claim a fully offline LLM is already running.
+The app is Expo SDK 54 / React Native 0.81.5. A local GGUF runtime is not installed yet. `llama.rn` is a technically plausible candidate: its current React Native AI integration documents React Native 0.76+ support and an Expo CNG config plugin. This compatibility claim is not a successful build/test of this app. Before adding the native runtime or selecting a model, test Android ABI support, model license, Persian performance, RAM, thermal load, battery and startup latency on the target device. Until then, the deterministic engine and evidence-grounded assistant context are the AI foundation; do not claim a fully offline LLM is already running.
 
 ## Agah boundary
 
