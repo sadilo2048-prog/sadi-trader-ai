@@ -4,7 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { calculateSymbolChange } from "./symbol-detail";
-import { filterMarketAttention, rankMarketAttention, type MarketAttentionItem } from "./market-radar";
+import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
