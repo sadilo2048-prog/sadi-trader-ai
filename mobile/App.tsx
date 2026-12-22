@@ -25,6 +25,32 @@ import {
 
 const APP_VERSION = "0.6.0";
 
+type SymbolAttentionRowProps = {
+  item: ReturnType<typeof rankMarketAttention>[number];
+  onSelect: (row: ReturnType<typeof normalizeMarketWatchRows>[number]) => void;
+};
+
+const SymbolAttentionRow = React.memo(function SymbolAttentionRow({ item, onSelect }: SymbolAttentionRowProps) {
+  const { row, score, rank, dailyChangePct, reasons } = item;
+  return (
+    <TouchableOpacity accessibilityRole="button" onPress={() => onSelect(row)} style={styles.symbolListRow}>
+      <View style={styles.symbolListPriceBlock}>
+        <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
+        <Text style={styles.watchlistMeta}>{row.last !== null ? "آخرین" : "پایانی"}</Text>
+        <Text style={styles.radarScore}>{score === null ? "رتبه نامشخص" : `توجه ${formatMarketNumber(score)}٪ · رتبه ${rank}`}</Text>
+        {dailyChangePct !== null ? <Text style={styles.watchlistMeta}>تغییر روزانه: {formatMarketNumber(dailyChangePct)}٪</Text> : null}
+      </View>
+      <View style={styles.symbolListNameBlock}>
+        <Text style={styles.watchlistSymbol}>{row.symbol}</Text>
+        <Text style={styles.detail} numberOfLines={1}>{row.description || "شرح ناموجود"}</Text>
+        <Text style={styles.watchlistMeta}>تازگی: نامشخص</Text>
+        <Text style={styles.watchlistMeta} numberOfLines={1}>{reasons[0]}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+
 type AppTab = "dashboard" | "watchlist" | "symbols" | "diagnostics" | "version";
 
 const TabNavigation = React.memo(function TabNavigation(props: {
@@ -130,9 +156,11 @@ function numericValue(input: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+const MARKET_NUMBER_FORMATTER = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 });
+
 function formatMarketNumber(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "ناموجود";
-  return new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(value);
+  return MARKET_NUMBER_FORMATTER.format(value);
 }
 
 function inspectTemporalFields(rows: unknown[]): string[] {
@@ -1879,21 +1907,8 @@ export default function App() {
                         ? "برای رتبه‌بندی درون‌روزی کامل، داده معتبر ۱، ۵ و ۱۵ دقیقه‌ای، VWAP و دفتر سفارش لازم است."
                         : "برای رتبه‌بندی چندروزه، تاریخچه روزانه معتبر، ATR، حمایت/مقاومت و داده تعدیل‌شده لازم است."}</Text>
                     </View>
-                    {visibleAttentionItems.slice(0, visibleSymbolCount).map(({ row, score, rank, dailyChangePct, reasons }, index) => (
-                      <TouchableOpacity key={`${row.normalizedSymbol}-${index}`} accessibilityRole="button" onPress={() => setSelectedSymbol(row)} style={styles.symbolListRow}>
-                        <View style={styles.symbolListPriceBlock}>
-                          <Text style={styles.symbolListPrice}>{formatMarketNumber(row.last ?? row.close)}</Text>
-                          <Text style={styles.watchlistMeta}>{row.last !== null ? "آخرین" : "پایانی"}</Text>
-                          <Text style={styles.radarScore}>{score === null ? "رتبه نامشخص" : `توجه ${formatMarketNumber(score)}٪ · رتبه ${rank}`}</Text>
-                          {dailyChangePct !== null ? <Text style={styles.watchlistMeta}>تغییر روزانه: {formatMarketNumber(dailyChangePct)}٪</Text> : null}
-                        </View>
-                        <View style={styles.symbolListNameBlock}>
-                          <Text style={styles.watchlistSymbol}>{row.symbol}</Text>
-                          <Text style={styles.detail} numberOfLines={1}>{row.description || "شرح ناموجود"}</Text>
-                          <Text style={styles.watchlistMeta}>تازگی: نامشخص</Text>
-                          <Text style={styles.watchlistMeta} numberOfLines={1}>{reasons[0]}</Text>
-                        </View>
-                      </TouchableOpacity>
+                    {visibleAttentionItems.slice(0, visibleSymbolCount).map((item, index) => (
+                      <SymbolAttentionRow key={`${item.row.normalizedSymbol}-${index}`} item={item} onSelect={setSelectedSymbol} />
                     ))}
                     {visibleSymbolCount < visibleAttentionItems.length ? (
                       <TouchableOpacity
