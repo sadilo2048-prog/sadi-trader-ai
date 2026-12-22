@@ -66,3 +66,11 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 - Public TSETMC CDN endpoint patterns were cross-checked against community endpoint references; these endpoints are unofficial/undocumented and must not be treated as an exchange SLA or guaranteed permission. Field mappings and event timestamps remain explicitly unverified until live payload sampling and independent validation. No signal generation is enabled by this adapter.
 - CI caught timestamp-regex escaping and test fixture indexing mistakes. They are being corrected; do not mark the new market-data adapter as validated until the latest CI is green.
 - Backup before market regime work: `backup/pre-market-regime-engine-2026-12-23`, base `6404256061391968b31125aaeb482d88a8ba5a72`.
+
+
+## Multi-factor stock feature engine — 2026-12-23
+
+- Added `mobile/market-features.ts`: EMA20/50 trend, RSI14, MACD histogram approximation, Bollinger position, ATR%, relative volume, 20-session relative strength vs benchmark, bid/ask spread, order-book imbalance, and turnover ratio.
+- All feature calculations require verified instrument identity, fresh daily/intraday/benchmark timestamps, sufficient candle history, valid order-book depth, turnover baselines, and a market regime that permits new candidates. Missing/stale evidence blocks the score.
+- This is a deterministic research feature layer, not a trained ML model and not a live buy/sell signal. The MACD signal line is a compact approximation; before use in a strategy it should be checked against a standard independent implementation.
+- Added deterministic tests for bounded indicators, stale-data rejection, unverified identity rejection, and bearish-regime veto.
