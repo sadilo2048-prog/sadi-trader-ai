@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -57,7 +57,7 @@ def _timestamp_candidate(row: dict[str, Any]) -> dict[str, str | None]:
     except ValueError:
         return {"value": None, "status": "invalid"}
     return {
-        "value": dt.replace(tzinfo=timezone.utc).isoformat(),
+        "value": dt.replace(tzinfo=timezone(timedelta(hours=3, minutes=30))).isoformat(),
         "status": "candidate_unverified",
     }
 

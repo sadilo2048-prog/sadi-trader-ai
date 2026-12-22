@@ -39,6 +39,7 @@ async def test_snapshot_normalizes_quote_and_order_book_without_enabling_signals
     assert result["quote"]["identity_status"] == "matched"
     assert result["quote"]["last"] == 1010
     assert result["quote"]["source_timestamp"]["status"] == "candidate_unverified"
+    assert result["quote"]["source_timestamp"]["value"].endswith("+03:30")
     assert result["order_book"]["status"] == "reachable"
     assert len(result["order_book"]["levels"]) == 2
     assert result["order_book"]["levels"][0]["buy_price"] == 1000
