@@ -3,12 +3,6 @@ run-name: Build SADI TRADER AI 0.6.0 APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - prototype/ui-tab-navigation-optimization-2026-12-23
-    paths:
-      - ".github/workflows/build-android-apk.yml"
-      - "mobile/**"
 
 permissions:
   contents: read
