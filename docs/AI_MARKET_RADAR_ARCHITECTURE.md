@@ -56,3 +56,13 @@ No official public account API has been verified. Browser/mobile automation must
 ## Safety boundary
 
 Read-only market analysis only. No automatic broker orders. No guaranteed profit claims. No actionable signals from provisional attention rankings or unverified market snapshots.
+
+
+## Market context and TSETMC instrument evidence — 2026-12-23
+
+- Added `mobile/market-regime.ts`: fail-closed market regime classification using daily index candles, market breadth (advances/declines/unchanged), volatility and turnover ratio. Stale or missing evidence returns `unknown`, defensive posture and blocks new candidates. It does not create a standalone trade signal.
+- Added deterministic tests for bullish/bearish/unknown regimes, stale timestamps, missing breadth and zero breadth.
+- Added a read-only FastAPI adapter `GET /market/instruments/{ins_code}/snapshot` for TSETMC public CDN quote and best-limit endpoints. It validates numeric instrument codes, returns transport/receive timestamps separately from source event time, checks echoed instrument identity, preserves raw field names, handles empty books and never enables trade signals.
+- Public TSETMC CDN endpoint patterns were cross-checked against community endpoint references; these endpoints are unofficial/undocumented and must not be treated as an exchange SLA or guaranteed permission. Field mappings and event timestamps remain explicitly unverified until live payload sampling and independent validation. No signal generation is enabled by this adapter.
+- CI caught timestamp-regex escaping and test fixture indexing mistakes. They are being corrected; do not mark the new market-data adapter as validated until the latest CI is green.
+- Backup before market regime work: `backup/pre-market-regime-engine-2026-12-23`, base `6404256061391968b31125aaeb482d88a8ba5a72`.
