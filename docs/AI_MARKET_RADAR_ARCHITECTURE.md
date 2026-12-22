@@ -72,5 +72,13 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 
 - Added `mobile/market-features.ts`: EMA20/50 trend, RSI14, MACD histogram approximation, Bollinger position, ATR%, relative volume, 20-session relative strength vs benchmark, bid/ask spread, order-book imbalance, and turnover ratio.
 - All feature calculations require verified instrument identity, fresh daily/intraday/benchmark timestamps, sufficient candle history, valid order-book depth, turnover baselines, and a market regime that permits new candidates. Missing/stale evidence blocks the score.
-- This is a deterministic research feature layer, not a trained ML model and not a live buy/sell signal. The MACD signal line is a compact approximation; before use in a strategy it should be checked against a standard independent implementation.
+- This is a deterministic research feature layer, not a trained ML model and not a live buy/sell signal. RSI uses Wilder smoothing and MACD histogram uses the standard EMA12/EMA26/EMA9 structure; calculations are covered by deterministic tests.
 - Added deterministic tests for bounded indicators, stale-data rejection, unverified identity rejection, and bearish-regime veto.
+
+
+## Read-only portfolio position management — 2026-12-23
+
+- Added `mobile/position-management.ts` to review an existing holding using verified instrument identity, fresh quote timestamp, cost basis, quantity, stop/targets, ATR-based trailing stop, holding horizon, fee/slippage assumptions and market regime.
+- Outputs hold / partial-risk-reduction review / exit review / blocked; calculates estimated net P&L after modeled transaction costs. Every result is manual-only; no broker order submission or modification exists.
+- Stale/missing quote, invalid position, missing candle history, unknown market regime or invalid cost inputs block the review.
+- Added tests for target-one trim, hard-stop exit, stale quote block and identity block.
