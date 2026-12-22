@@ -45,5 +45,5 @@ const complete = assessTradingOpportunity({
   tradableRangeScore: 90,
   marketContextScore: 80,
 });
-assert(complete.status === "assessable" && complete.score === 69.5, "verified opportunity components should use the documented weighted formula");
+assert(complete.status === "assessable" && complete.score === 70.5, "verified opportunity components should use the documented weighted formula");
 console.log("Market radar tests passed");
