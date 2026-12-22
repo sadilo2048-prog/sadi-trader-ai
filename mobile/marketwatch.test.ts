@@ -68,11 +68,13 @@ assert(rows[4].sourceTimestampCandidate === null && rows[4].sourceTimestampStatu
 assert(rows[0].close === 86373 && rows[0].closeSource === "pcl", "compact close must take precedence");
 assert(rows[0].tradeCount === 155 && rows[0].volume === 635 && rows[0].turnover === 54846924000, "activity fields must map");
 assert(rows[0].hasPositiveActivity && rows[0].activityStatus === "positive", "positive activity must be distinct");
-assert(rows[5].last === 12345 && rows[5].lastSource === "pDrCotVal", "legacy last price must be fallback");
-assert(rows[5].close === 12000 && rows[5].closeSource === "pClosing", "legacy close must be fallback");
-assert(!rows[5].hasPositiveActivity && rows[5].activityStatus === "zero", "zero activity must not count as traded");
-assert(rows[6].hasAnyPrice && !rows[6].hasCurrentPrice, "reference price must not become a current quote");
-assert(!rows[6].hasPositiveActivity, "reference price alone must not imply trading");
+const legacyRow = rows.find((row) => row.symbol === "نماد۲");
+const referenceOnlyRow = rows.find((row) => row.symbol === "بدون‌فعالیت");
+assert(legacyRow !== undefined && legacyRow.last === 12345 && legacyRow.lastSource === "pDrCotVal", "legacy last price must be fallback");
+assert(legacyRow.close === 12000 && legacyRow.closeSource === "pClosing", "legacy close must be fallback");
+assert(!legacyRow.hasPositiveActivity && legacyRow.activityStatus === "zero", "zero activity must not count as traded");
+assert(referenceOnlyRow !== undefined && referenceOnlyRow.hasAnyPrice && !referenceOnlyRow.hasCurrentPrice, "reference price must not become a current quote");
+assert(!referenceOnlyRow.hasPositiveActivity, "reference price alone must not imply trading");
 assert(normalizeTickerSymbol("كالا ۱۲") === normalizeTickerSymbol("کالا12"), "Arabic/Persian letters, digits and spaces must normalize");
 const matched = matchMarketSymbols(["آ س پ", "فملی"], ["آس‌پ", "فملی", "نماد دیگر"]);
 assert(matched.matchedCount === 2, "normalized exact ticker matching must work");
