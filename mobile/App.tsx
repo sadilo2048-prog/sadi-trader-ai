@@ -1529,6 +1529,7 @@ export default function App() {
       ? normalizeMarketWatchRows(marketWatchSnapshot.comparison_rows)
       : [];
     setMarketRows(normalizedSymbolRows);
+    if (normalizedSymbolRows.some((row) => row.symbol)) setMarketSnapshotReceivedAt(new Date().toLocaleString("fa-IR"));
     setSelectedSymbol(null);
     const auxiliaryTimeDiagnostics = await probeAuxiliaryTimeEndpoints();
     const tseProbe = checked.find((item) => item.endpoint.includes("MarketWatchCash"));
