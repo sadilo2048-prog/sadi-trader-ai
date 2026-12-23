@@ -2109,6 +2109,12 @@ export default function App() {
             </View>
 
             <View style={styles.card}>
+              <Text style={styles.cardTitle}>لایه ریسک بازارهای جهانی</Text>
+              <Text style={styles.detail}>S&P 500 · Nasdaq 100 · VIX · نفت برنت · طلا · USD/IRR · بازده اوراق ۱۰ساله آمریکا</Text>
+              <Text style={styles.warningText}>موتور سنجش ریسک بین‌بازاری اضافه شده است؛ اتصال زنده این شاخص‌ها هنوز انجام نشده و فعلاً هیچ اثر زنده‌ای بر رتبه نمادها ندارد.</Text>
+            </View>
+
+            <View style={styles.card}>
               <Text style={styles.cardTitle}>هشدارهای خرید و فروش</Text>
               <View style={styles.radarEvidenceRow}>
                 <Text style={styles.radarEvidenceState}>صدای مجزا آماده</Text>
