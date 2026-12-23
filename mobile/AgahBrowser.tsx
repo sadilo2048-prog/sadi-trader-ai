@@ -125,17 +125,15 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
         setStatus("متن یا جدول قابل مشاهده‌ای پیدا نشد. صفحه قبلی حفظ شد؛ پس از ورود، صفحه پرتفوی یا دیدبان را باز کن و دوباره بخوان.");
         return;
       }
-      setPages((current) => {
-        const updated = upsertAgahSnapshot(current, next);
-        onPageRead(updated);
-        return updated;
-      });
+      const updatedPages = upsertAgahSnapshot(pages, next);
+      setPages(updatedPages);
+      onPageRead(updatedPages);
       setCopyStatus("");
       setStatus("صفحه ثبت شد. برای پوشش بخش‌های دیگر حساب، در مرورگر به صفحه بعد برو و دوباره «ثبت صفحه جاری» را بزن.");
     } catch {
       setStatus("پاسخ صفحه قابل پردازش نبود؛ صفحه‌های قبلی حفظ شده‌اند. دوباره تلاش کن.");
     }
-  }, [onPageRead]);
+  }, [onPageRead, pages]);
 
   const clearPages = () => {
     setPages([]);
@@ -165,11 +163,9 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
   };
 
   const removePage = (url: string) => {
-    setPages((current) => {
-      const updated = current.filter((page) => page.url !== url);
-      onPageRead(updated);
-      return updated;
-    });
+    const updatedPages = pages.filter((page) => page.url !== url);
+    setPages(updatedPages);
+    onPageRead(updatedPages);
   };
 
   const question = "تحلیل جامع اطلاعات ثبت‌شده آگاه را انجام بده. ابتدا پوشش صفحات، تازگی و محدودیت داده را مشخص کن. اطلاعات پرتفوی، نقد، دارایی‌ها، معاملات، سود و زیان و دیدبان را فقط در صورت وجود استخراج و تطبیق بده. نمادهای در معرض ریزش، شکست حمایت یا نزدیک مقاومت را با شواهد، زمان، سناریو و نقطه ابطال اولویت‌بندی کن. داده ناقص یا متناقض را اعلام کن و هیچ عددی را حدس نزن. هیچ سفارش خودکاری انجام نده.";
