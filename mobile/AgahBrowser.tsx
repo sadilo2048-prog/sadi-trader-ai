@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
-import * as Clipboard from "expo-clipboard";
 
 export type AgahPageSnapshot = {
   title: string;
@@ -216,23 +215,32 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
       <Text style={styles.status}>{status}</Text>
       {snapshot ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>داده خوانده‌شده</Text>
+          <Text style={styles.cardTitle}>داده دریافت‌شده از آگاه</Text>
           <Text style={styles.hint}>صفحه: {snapshot.title} · جدول‌ها: {snapshot.tables.length} · زمان دریافت: {new Date(snapshot.capturedAt).toLocaleTimeString("fa-IR")}</Text>
           <Text style={styles.preview} numberOfLines={8}>{snapshot.text}</Text>
-          <TouchableOpacity onPress={copySnapshotForAnalysis} style={styles.copyButton}>
-            <Text style={styles.copyButtonText}>کپی اطلاعات همراه دستور تحلیل</Text>
-          </TouchableOpacity>
-          {copyStatus ? <Text style={styles.status}>{copyStatus}</Text> : null}
-          <TextInput value={question} onChangeText={setQuestion} multiline style={styles.input} placeholder="پرسش برای تحلیل..." placeholderTextColor="#777" />
-          <TouchableOpacity disabled={!canAnalyze || !question.trim()} onPress={() => onAnalyze(question.trim())} style={[styles.analyzeButton, (!canAnalyze || !question.trim()) && styles.disabled]}>
-            <Text style={styles.analyzeText}>{canAnalyze ? "تحلیل با مدل هوش مصنوعی آفلاین" : "برای تحلیل، ابتدا مدل را در بخش رادار بارگذاری کن"}</Text>
-          </TouchableOpacity>
           <TouchableOpacity onPress={() => { setSnapshot(null); onClear(); setStatus("داده خوانده‌شده از حافظه موقت برنامه پاک شد."); }} style={styles.clearButton}>
             <Text style={styles.clearText}>پاک‌کردن داده خوانده‌شده</Text>
           </TouchableOpacity>
-          {analysisResult ? <Text style={styles.result}>{analysisResult}</Text> : null}
         </View>
       ) : null}
+      <View style={styles.analysisDocument}>
+        <View style={styles.documentHeader}>
+          <Text style={styles.documentEyebrow}>SADI / AI RADAR REPORT</Text>
+          <Text style={styles.documentTitle}>تحلیل رادار</Text>
+        </View>
+        <Text style={styles.hint}>گزارش تحلیلی اطلاعات آگاه مستقیماً در همین بخش ساخته می‌شود؛ نیازی به کپی یا Paste نیست.</Text>
+        <TouchableOpacity disabled={!snapshot || !canAnalyze} onPress={() => onAnalyze(question)} style={[styles.analyzeButton, (!snapshot || !canAnalyze) && styles.disabled]}>
+          <Text style={styles.analyzeText}>{!snapshot ? "ابتدا اطلاعات صفحه آگاه را بخوان" : canAnalyze ? "تحلیل اطلاعات آگاه با رادار AI" : "برای تحلیل، مدل آفلاین را بارگذاری کن"}</Text>
+        </TouchableOpacity>
+        {analysisResult ? (
+          <View style={styles.reportBody}>
+            <Text style={styles.reportLabel}>گزارش تحلیل</Text>
+            <Text style={styles.result}>{analysisResult}</Text>
+          </View>
+        ) : (
+          <Text style={styles.emptyReport}>پس از خواندن اطلاعات آگاه و انتخاب دکمه تحلیل، گزارش در این قسمت نمایش داده می‌شود.</Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -258,8 +266,13 @@ const styles = StyleSheet.create({
   input: { minHeight: 70, color: "#f0eadb", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 10, textAlign: "right", textAlignVertical: "top" },
   analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
   analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
-  copyButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
-  copyButtonText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
+  analysisDocument: { backgroundColor: "#11110f", borderWidth: 1, borderColor: "#8a702d", borderRadius: 15, padding: 15, gap: 12 },
+  documentHeader: { gap: 4, alignItems: "flex-end", borderBottomWidth: 1, borderBottomColor: "#51452b", paddingBottom: 10 },
+  documentEyebrow: { color: "#a48b4b", fontSize: 9, letterSpacing: 1.4, fontWeight: "800" },
+  documentTitle: { color: "#f0d47a", fontSize: 19, fontWeight: "900", textAlign: "right" },
+  reportBody: { gap: 8 },
+  reportLabel: { color: "#e5c76c", fontSize: 12, fontWeight: "800", textAlign: "right" },
+  emptyReport: { color: "#999181", fontSize: 11, lineHeight: 20, textAlign: "right", paddingVertical: 8 },
   clearButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 10, padding: 10, alignItems: "center" },
   clearText: { color: "#e28b79", fontSize: 11, fontWeight: "700" },
   disabled: { opacity: 0.45 },
