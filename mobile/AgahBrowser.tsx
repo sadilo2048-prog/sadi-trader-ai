@@ -10,6 +10,7 @@ import {
 } from "./agah-data";
 
 type Props = {
+  initialPages: AgahPageSnapshot[];
   onPageRead: (pages: AgahPageSnapshot[]) => void;
   onAnalyze: (question: string, pages: AgahPageSnapshot[]) => void;
   canAnalyze: boolean;
@@ -33,12 +34,12 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
+export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
-  const [pages, setPages] = useState<AgahPageSnapshot[]>([]);
+  const [pages, setPages] = useState<AgahPageSnapshot[]>(initialPages);
   const [copyStatus, setCopyStatus] = useState("");
   const loadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
