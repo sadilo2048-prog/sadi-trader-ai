@@ -10,7 +10,6 @@ on:
       - "mobile/app.json"
       - "mobile/package.json"
       - "mobile/offline-model.ts"
-      - "mobile/package.json"
       - "mobile/App.tsx"
       - "mobile/codal-client.ts"
       - "mobile/tsetmc-client.ts"
