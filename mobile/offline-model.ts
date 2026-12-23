@@ -43,6 +43,38 @@ export async function getOfflineModelStatus(): Promise<OfflineModelStatus> {
   };
 }
 
+/** Copies a user-selected GGUF from Downloads into the app-private model directory. */
+export async function importOfflineModelFile(sourceUri: string, sourceName: string): Promise<string> {
+  if (modelContext) throw new Error("ابتدا مدلِ در حال اجرا را آزاد کنید، سپس فایل جدید را وارد کنید.");
+  if (sourceName.toLowerCase() !== OFFLINE_MODEL.filename.toLowerCase()) {
+    throw new Error(`نام فایل باید دقیقاً ${OFFLINE_MODEL.filename} باشد.`);
+  }
+  const sourceInfo = await FileSystem.getInfoAsync(sourceUri);
+  const sourceSize = sourceInfo.exists && "size" in sourceInfo ? sourceInfo.size ?? 0 : 0;
+  if (sourceSize < OFFLINE_MODEL.minimumBytes) {
+    throw new Error(`فایل انتخاب‌شده ناقص یا اشتباه است (حجم: ${sourceSize.toLocaleString("en-US")} بایت). فایل کامل مدل حدود ۱٫۲۸ گیگابایت است.`);
+  }
+  const target = modelUri();
+  const directory = target.slice(0, target.lastIndexOf("/") + 1);
+  const temporary = `${target}.importing`;
+  await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+  await FileSystem.deleteAsync(temporary, { idempotent: true });
+  try {
+    await FileSystem.copyAsync({ from: sourceUri, to: temporary });
+    const copied = await FileSystem.getInfoAsync(temporary);
+    const copiedSize = copied.exists && "size" in copied ? copied.size ?? 0 : 0;
+    if (copiedSize < OFFLINE_MODEL.minimumBytes || copiedSize !== sourceSize) {
+      throw new Error("کپی فایل مدل کامل نشد؛ فضای خالی گوشی را بررسی و دوباره تلاش کنید.");
+    }
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    await FileSystem.moveAsync({ from: temporary, to: target });
+    return target;
+  } catch (error) {
+    await FileSystem.deleteAsync(temporary, { idempotent: true });
+    throw error;
+  }
+}
+
 /** Downloads the 1.28 GB model only after an explicit user action. */
 export async function downloadOfflineModel(
   onProgress?: (progress: number) => void,
