@@ -12,6 +12,7 @@ export type AssistantEvidence = {
   marketFeatures?: unknown[];
   buyAnalyses?: unknown[];
   positionReviews?: unknown[];
+  codalReports?: unknown[];
   limitations: string[];
 };
 

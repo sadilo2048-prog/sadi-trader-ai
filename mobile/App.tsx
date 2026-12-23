@@ -9,6 +9,7 @@ import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
+import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -1080,6 +1081,11 @@ export default function App() {
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantAnswer, setAssistantAnswer] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
+  const [codalSymbolInput, setCodalSymbolInput] = useState("");
+  const [codalSearchResult, setCodalSearchResult] = useState<CodalSearchResult | null>(null);
+  const [codalLetterDetail, setCodalLetterDetail] = useState<CodalLetterDetail | null>(null);
+  const [codalBusy, setCodalBusy] = useState(false);
+  const [codalError, setCodalError] = useState("");
   const [watchlistRefreshError, setWatchlistRefreshError] = useState("");
   const [marketSnapshotReceivedAt, setMarketSnapshotReceivedAt] = useState("");
   const [lagMonitoring, setLagMonitoring] = useState(false);
@@ -1156,6 +1162,40 @@ export default function App() {
     }
   };
 
+  const handleCodalSearch = async () => {
+    const symbol = codalSymbolInput.trim() || watchlist[0] || "";
+    if (!symbol || codalBusy) return;
+    setCodalBusy(true);
+    setCodalError("");
+    setCodalLetterDetail(null);
+    try {
+      const result = await codalClient.searchLetters({ symbol, page: 1 });
+      setCodalSearchResult(result);
+      if (result.status !== "ok") setCodalError(result.error || "جستجوی کدال موفق نبود.");
+      else if (!result.letters.length) setCodalError("برای این نماد اطلاعیه‌ای در صفحه اول پیدا نشد.");
+    } catch (error) {
+      setCodalError(error instanceof Error ? error.message : "خطا در جستجوی کدال.");
+    } finally {
+      setCodalBusy(false);
+    }
+  };
+
+  const handleReadCodalLetter = async (tracingNo: number) => {
+    if (codalBusy) return;
+    setCodalBusy(true);
+    setCodalError("");
+    try {
+      const detail = await codalClient.readLetter(tracingNo);
+      setCodalLetterDetail(detail);
+      if (!detail) setCodalError("متن این اطلاعیه پیدا نشد.");
+      else if (detail.status !== "ok") setCodalError(detail.error || "متن کامل گزارش در دسترس نیست.");
+    } catch (error) {
+      setCodalError(error instanceof Error ? error.message : "خطا در خواندن اطلاعیه.");
+    } finally {
+      setCodalBusy(false);
+    }
+  };
+
   const handleAskOfflineAssistant = async () => {
     if (!assistantQuestion.trim() || assistantBusy) return;
     setAssistantBusy(true);
@@ -1181,10 +1221,26 @@ export default function App() {
       })),
       buyAnalyses: [],
       positionReviews: [],
+      codalReports: codalLetterDetail ? [{
+        symbol: codalSearchResult?.symbol ?? codalLetterDetail.letter.symbol,
+        tracingNo: codalLetterDetail.letter.tracingNo,
+        title: codalLetterDetail.letter.title,
+        sentAt: codalLetterDetail.letter.sentAt,
+        reportTitle: codalLetterDetail.reportTitle,
+        periodMonths: codalLetterDetail.periodMonths,
+        periodEnd: codalLetterDetail.periodEnd,
+        audited: codalLetterDetail.audited,
+        unitNote: codalLetterDetail.unitNote,
+        tables: codalLetterDetail.tables.slice(0, 8).map((table) => ({
+          title: table.title, rows: table.rows.slice(0, 25),
+        })),
+        text: codalLetterDetail.text?.slice(0, 12000) ?? null,
+      }] : [],
       limitations: [
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
         "رژیم شاخص بازار، دفتر سفارش معتبر و داده جریان نقدینگی هنوز کامل نیستند.",
+        "اطلاعات کدال فقط در صورت اتصال مستقیم موفق گوشی به دامنه‌های کدال در دسترس است؛ نبود دسترسی به معنی نبود اطلاعیه نیست.",
         "این پاسخ توضیحی است و اجازه تولید سیگنال خرید/فروش یا اجرای سفارش ندارد.",
       ],
     };
@@ -1953,6 +2009,56 @@ export default function App() {
               {assistantAnswer ? <Text style={styles.noticeText}>{assistantAnswer}</Text> : null}
             </View>
 
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>اطلاعیه‌ها و گزارش‌های کدال</Text>
+              <Text style={styles.detail}>جستجوی مستقیم و فقط‌خواندنی از اتصال اینترنت گوشی؛ بدون دور زدن محدودیت یا کپچا.</Text>
+              <TextInput
+                value={codalSymbolInput}
+                onChangeText={setCodalSymbolInput}
+                placeholder={watchlist[0] ? `نماد، مثلاً ${watchlist[0]}` : "نماد بورسی، مثلاً فولاد"}
+                placeholderTextColor="#77736a"
+                style={styles.watchlistInput}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity accessibilityRole="button" onPress={handleCodalSearch} disabled={codalBusy} style={[styles.button, codalBusy && styles.buttonDisabled]}>
+                <Text style={styles.buttonText}>{codalBusy ? "در حال دریافت..." : "جستجوی اطلاعیه‌های کدال"}</Text>
+              </TouchableOpacity>
+              {codalSearchResult ? (
+                <Text style={styles.watchlistMeta}>نماد {codalSearchResult.symbol} · {codalSearchResult.total} اطلاعیه · دریافت {codalSearchResult.receivedAt}</Text>
+              ) : null}
+              {codalSearchResult?.letters.slice(0, 6).map((letter) => (
+                <TouchableOpacity key={letter.tracingNo} accessibilityRole="button" onPress={() => handleReadCodalLetter(letter.tracingNo)} style={styles.radarHorizonRow}>
+                  <View style={styles.radarHorizonCopy}>
+                    <Text style={styles.cardTitle}>{letter.title || "اطلاعیه بدون عنوان"}</Text>
+                    <Text style={styles.detail}>{letter.sentAt} · پیگیری {letter.tracingNo}</Text>
+                  </View>
+                  <View style={styles.radarHorizonPeriod}>
+                    <Text style={styles.radarHorizonPeriodText}>خواندن</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+              {codalLetterDetail ? (
+                <View style={styles.notice}>
+                  <Text style={styles.noticeTitle}>{codalLetterDetail.reportTitle || codalLetterDetail.letter.title}</Text>
+                  <Text style={styles.noticeText}>
+                    دوره: {codalLetterDetail.periodMonths ?? "نامشخص"} ماه · پایان دوره: {codalLetterDetail.periodEnd || "نامشخص"} · {codalLetterDetail.audited === null ? "وضعیت حسابرسی نامشخص" : codalLetterDetail.audited ? "حسابرسی‌شده" : "حسابرسی‌نشده"}
+                  </Text>
+                  {codalLetterDetail.unitNote ? <Text style={styles.detail}>واحد ارقام: {codalLetterDetail.unitNote}</Text> : null}
+                  {codalLetterDetail.tables.slice(0, 5).map((table, index) => (
+                    <View key={`${codalLetterDetail.letter.tracingNo}-${index}`} style={styles.radarCodalTable}>
+                      <Text style={styles.cardTitle}>{table.title}</Text>
+                      {table.rows.slice(0, 8).map((line, rowIndex) => (
+                        <Text key={rowIndex} style={styles.detail}>{line}</Text>
+                      ))}
+                    </View>
+                  ))}
+                  <Text style={styles.watchlistMeta}>برای پرسش از دستیار آفلاین، گزارش خوانده‌شده به زمینه تحلیل اضافه می‌شود.</Text>
+                </View>
+              ) : null}
+              {codalError ? <Text style={styles.error}>{codalError}</Text> : null}
+              <Text style={styles.warningText}>کدال ممکن است خارج از ایران یا هنگام استفاده از VPN غیرایرانی در دسترس نباشد. پاسخ ۴۲۹ باعث توقف درخواست‌های خودکار می‌شود.</Text>
+            </View>
+
             <View style={styles.metricRow}>
               <View style={styles.metricCard}>
                 <Text style={styles.metricLabel}>موتور تحلیل</Text>
@@ -2666,6 +2772,7 @@ const styles = StyleSheet.create({
   radarHorizonCopy: { flex: 1, alignItems: "flex-end", gap: 4 },
   radarEvidenceRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "#302d26" },
   radarEvidenceState: { color: "#d4af37", fontSize: 11, fontWeight: "700", textAlign: "left" },
+  radarCodalTable: { borderTopWidth: 1, borderTopColor: "#51452b", paddingTop: 9, gap: 5 },
   symbolMetricRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#302d26", gap: 12 },
   symbolMetricLabel: { color: "#aaa69b", fontSize: 12, textAlign: "right", flex: 1 },
   symbolMetricValue: { color: "#eee7d5", fontSize: 13, fontWeight: "700", textAlign: "left" },
