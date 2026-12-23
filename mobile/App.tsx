@@ -2181,7 +2181,7 @@ export default function App() {
                 multiline
                 style={styles.feedbackInput}
               />
-              <TouchableOpacity accessibilityRole="button" onPress={handleAskOfflineAssistant} disabled={!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()} style={[styles.button, (!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()) && styles.buttonDisabled]}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => { void handleAskOfflineAssistant(); }} disabled={!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()} style={[styles.button, (!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()) && styles.buttonDisabled]}>
                 <Text style={styles.buttonText}>{assistantBusy ? "در حال تحلیل..." : "پرسش آفلاین"}</Text>
               </TouchableOpacity>
               {assistantAnswer ? <Text style={styles.noticeText}>{assistantAnswer}</Text> : null}
