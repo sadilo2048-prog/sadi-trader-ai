@@ -44,6 +44,6 @@ const analysis = prepareAgahPagesForAnalysis(Array.from({ length: 10 }, (_, i) =
   text: "متن".repeat(2000),
   tables: Array.from({ length: 4 }, () => Array.from({ length: 10 }, () => "سلول".repeat(100))),
 })));
-assert(analysis.totalPages === 10 && analysis.includedPages === 8, "analysis payload should be bounded to eight pages");
-assert(analysis.truncated, "analysis payload must disclose truncation");
-assert(analysis.pages.every((item) => item.visibleText.length <= 600), "analysis page text should be bounded");
+assert(analysis.totalPages === 10 && analysis.includedPages === 10, "analysis payload should retain metadata for every page");
+assert(analysis.truncated, "analysis payload must disclose content truncation");
+assert(analysis.pages.every((item) => item.visibleText.length <= 360), "analysis page text should be bounded by the shared budget");
