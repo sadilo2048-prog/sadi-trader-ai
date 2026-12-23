@@ -1348,7 +1348,6 @@ export default function App() {
   const handleAskOfflineAssistant = async (questionOverride?: string, agahPagesOverride?: AgahPageSnapshot[]) => {
     const questionToAsk = (questionOverride ?? assistantQuestion).trim();
     const capturedAgahPages = agahPagesOverride ?? agahPageSnapshots;
-    const latestAgahPage = capturedAgahPages[capturedAgahPages.length - 1] ?? null;
     if (!questionToAsk || assistantBusy) return;
     setAssistantBusy(true);
     setAssistantAnswer("");
