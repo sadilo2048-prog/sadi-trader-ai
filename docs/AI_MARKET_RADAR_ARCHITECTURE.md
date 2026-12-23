@@ -101,3 +101,11 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 - Added a Persian offline assistant panel with download/load/unload controls and a question box. The assistant receives only current partial evidence plus explicit missing-data limitations; it cannot place orders.
 - Native runtime compatibility is not yet considered complete until an Android native smoke build succeeds and the app is tested on the actual Xiaomi 13T for model load time, tokens/sec, memory pressure, heat, battery and Persian response quality.
 - The current model is a small local explainer, not a financial forecasting model. All numeric market features and risk decisions remain deterministic and separately testable.
+
+
+## Global cross-asset risk overlay — 2026-12-23
+
+- Added `mobile/macro-risk.ts`: optional context from S&P 500, Nasdaq 100, VIX, Brent, gold, USD/IRR and US 10-year yield inputs. It requires verified sources and fresh timestamps; missing or stale core equity/VIX observations produce `unknown`, never a guessed risk state.
+- It distinguishes risk-on / neutral / risk-off, flags currency stress and commodity shocks separately, and proposes only a research risk-budget multiplier. It does not infer a local sector buy/sell signal from foreign-market moves.
+- The module is not yet connected to a live global data provider; do not show it as live until provider terms, timestamps, and cross-source checks are validated.
+- Added tests for risk-on/off, missing VIX, stale data and unverified feeds.
