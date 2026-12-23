@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AgahBrowser, { type AgahPageSnapshot } from "./AgahBrowser";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
@@ -57,7 +58,7 @@ const SymbolAttentionRow = React.memo(function SymbolAttentionRow({ item, onSele
 });
 
 
-type AppTab = "dashboard" | "radar" | "watchlist" | "symbols" | "diagnostics" | "version";
+type AppTab = "dashboard" | "radar" | "watchlist" | "symbols" | "diagnostics" | "version" | "agah";
 
 type AiPerformanceEvent = {
   id: string;
@@ -87,6 +88,9 @@ const TabNavigation = React.memo(function TabNavigation(props: {
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "radar" }} onPress={() => onSelect("radar")} style={[styles.tab, activeTab === "radar" && styles.activeTab]}>
         <Text style={[styles.tabText, activeTab === "radar" && styles.activeTabText]}>رادار AI</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "agah" }} onPress={() => onSelect("agah")} style={[styles.tab, activeTab === "agah" && styles.activeTab]}>
+        <Text style={[styles.tabText, activeTab === "agah" && styles.activeTabText]}>آگاه</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "watchlist" }} onPress={() => onSelect("watchlist")} style={[styles.tab, activeTab === "watchlist" && styles.activeTab]}>
         <Text style={[styles.tabText, activeTab === "watchlist" && styles.activeTabText]}>واچ‌لیست</Text>
@@ -1074,6 +1078,7 @@ export default function App() {
   const [samplingReport, setSamplingReport] = useState("");
   const [samplingSummary, setSamplingSummary] = useState("");
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const [agahPageSnapshot, setAgahPageSnapshot] = useState<AgahPageSnapshot | null>(null);
   const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
   const [versionReportStatus, setVersionReportStatus] = useState("");
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
@@ -1288,14 +1293,15 @@ export default function App() {
     }
   };
 
-  const handleAskOfflineAssistant = async () => {
-    if (!assistantQuestion.trim() || assistantBusy) return;
+  const handleAskOfflineAssistant = async (questionOverride?: string) => {
+    const questionToAsk = (questionOverride ?? assistantQuestion).trim();
+    if (!questionToAsk || assistantBusy) return;
     setAssistantBusy(true);
     setAssistantAnswer("");
     setOfflineModelError("");
     const evidence: AssistantEvidence = {
       generatedAt: new Date().toISOString(),
-      marketDataStatus: marketRows.length > 0 ? "partial" : "unavailable",
+      marketDataStatus: marketRows.length > 0 || agahPageSnapshot ? "partial" : "unavailable",
       sourceObservations: [
         ...results.map((item) => ({
           source: item.source,
@@ -1304,6 +1310,13 @@ export default function App() {
           identityVerified: false,
           status: item.status,
         })),
+        ...(agahPageSnapshot ? [{
+          source: "Agah Asatrader visible page (user-triggered read)",
+          receivedAt: agahPageSnapshot.capturedAt,
+          sourceTimestamp: null,
+          identityVerified: false,
+          status: "visible_page_read_unverified",
+        }] : []),
         ...(tsetmcEvidence ? [{
           source: "TSETMC public CDN",
           receivedAt: tsetmcEvidence.receivedAt,
@@ -1321,6 +1334,15 @@ export default function App() {
           sourceTimestampStatus: row.sourceTimestampStatus,
           instrumentCode: row.instrumentCode,
         })),
+        ...(agahPageSnapshot ? [{
+          agahVisiblePage: {
+            title: agahPageSnapshot.title,
+            url: agahPageSnapshot.url,
+            capturedAt: agahPageSnapshot.capturedAt,
+            visibleText: agahPageSnapshot.text.slice(0, 10000),
+            visibleTables: agahPageSnapshot.tables.slice(0, 10).map((table) => table.slice(0, 25)),
+          },
+        }] : []),
         ...(tsetmcEvidence ? [{
           tsetmcQuote: tsetmcEvidence.quote,
           orderBook: tsetmcEvidence.orderBook,
@@ -1348,6 +1370,7 @@ export default function App() {
         text: codalLetterDetail.text?.slice(0, 12000) ?? null,
       }] : [],
       limitations: [
+        ...(agahPageSnapshot ? ["اطلاعات آگاه از متن و جدول‌های قابل مشاهده صفحه و با درخواست کاربر خوانده شده است؛ هویت، کامل‌بودن و زمان منبع آن مستقل تأیید نشده و ممکن است شامل اطلاعات شخصی/پرتفوی باشد."] : []),
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
         ...(tsetmcEvidence ? tsetmcEvidence.notes : ["شواهد جزئی TSETMC هنوز از گوشی دریافت نشده‌اند."]),
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
@@ -1359,7 +1382,7 @@ export default function App() {
     const startedAt = Date.now();
     let firstTokenAt: number | null = null;
     let tokenCount = 0;
-    recordAiPerformanceEvent({ type: "inference", status: "started", questionLength: assistantQuestion.trim().length });
+    recordAiPerformanceEvent({ type: "inference", status: "started", questionLength: questionToAsk.length });
     const slowRequestTimer = setTimeout(() => {
       recordAiPerformanceEvent({
         type: "warning",
@@ -1369,7 +1392,7 @@ export default function App() {
       });
     }, 90_000);
     try {
-      const answer = await askOfflineAssistant(assistantQuestion, evidence, () => {
+      const answer = await askOfflineAssistant(questionToAsk, evidence, () => {
         tokenCount += 1;
         if (firstTokenAt === null) firstTokenAt = Date.now();
       });
@@ -2095,7 +2118,15 @@ export default function App() {
         <TabNavigation activeTab={activeTab} onSelect={handleTabSelect} onResetSelectedSymbol={setSelectedSymbol} />
 
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
-        {activeTab === "radar" ? (
+        {activeTab === "agah" ? (
+          <AgahBrowser
+            onPageRead={setAgahPageSnapshot}
+            onAnalyze={(question) => { void handleAskOfflineAssistant(question); }}
+            canAnalyze={Boolean(offlineModelStatus?.loaded) && !assistantBusy}
+            analysisResult={assistantAnswer}
+            onClear={() => { setAgahPageSnapshot(null); setAssistantAnswer(""); }}
+          />
+        ) : activeTab === "radar" ? (
           <View style={styles.screen}>
             <Text style={styles.eyebrow}>SADI / QUANTITATIVE MARKET RADAR</Text>
             <Text style={styles.sectionTitle}>رادار هوشمند بازار</Text>
@@ -2150,7 +2181,7 @@ export default function App() {
                 multiline
                 style={styles.feedbackInput}
               />
-              <TouchableOpacity accessibilityRole="button" onPress={handleAskOfflineAssistant} disabled={!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()} style={[styles.button, (!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()) && styles.buttonDisabled]}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => { void handleAskOfflineAssistant(); }} disabled={!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()} style={[styles.button, (!offlineModelStatus?.loaded || assistantBusy || !assistantQuestion.trim()) && styles.buttonDisabled]}>
                 <Text style={styles.buttonText}>{assistantBusy ? "در حال تحلیل..." : "پرسش آفلاین"}</Text>
               </TouchableOpacity>
               {assistantAnswer ? <Text style={styles.noticeText}>{assistantAnswer}</Text> : null}
