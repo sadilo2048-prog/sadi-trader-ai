@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
+import * as DocumentPicker from "expo-document-picker";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { buildWatchlistInsights } from "./watchlist-insights";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
-import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
+import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, importOfflineModelFile, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
 import { tsetmcClient, type TsetmcEvidence } from "./tsetmc-client";
@@ -1079,6 +1080,7 @@ export default function App() {
   const [offlineModelBusy, setOfflineModelBusy] = useState(false);
   const [offlineModelProgress, setOfflineModelProgress] = useState(0);
   const [offlineModelError, setOfflineModelError] = useState("");
+  const [offlineModelNotice, setOfflineModelNotice] = useState("");
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantAnswer, setAssistantAnswer] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
@@ -1137,6 +1139,31 @@ export default function App() {
       setOfflineModelError(error instanceof Error ? error.message : "دانلود مدل ناموفق بود.");
     } finally {
       setOfflineModelBusy(false);
+    }
+  };
+
+  const handleImportOfflineModel = async () => {
+    if (offlineModelBusy || offlineModelStatus?.loaded) return;
+    setOfflineModelBusy(true);
+    setOfflineModelProgress(0);
+    setOfflineModelError("");
+    setOfflineModelNotice("");
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: "*/*",
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      await importOfflineModelFile(asset.uri, asset.name);
+      await refreshOfflineModelStatus();
+      setOfflineModelNotice("فایل مدل به فضای امن برنامه منتقل شد. اکنون می‌توانید آن را بارگذاری کنید.");
+    } catch (error) {
+      setOfflineModelError(error instanceof Error ? error.message : "وارد کردن فایل مدل ناموفق بود.");
+    } finally {
+      setOfflineModelBusy(false);
+      setOfflineModelProgress(0);
     }
   };
 
@@ -2036,6 +2063,10 @@ export default function App() {
                   <Text style={styles.buttonText}>دانلود مدل آفلاین · {OFFLINE_MODEL.sizeLabel}</Text>
                 </TouchableOpacity>
               )}
+              <TouchableOpacity accessibilityRole="button" onPress={handleImportOfflineModel} style={styles.secondaryButton} disabled={offlineModelBusy || offlineModelStatus?.loaded}>
+                <Text style={styles.secondaryButtonText}>انتخاب فایل مدل از حافظه گوشی</Text>
+              </TouchableOpacity>
+              {offlineModelNotice ? <Text style={styles.noticeText}>{offlineModelNotice}</Text> : null}
               {offlineModelError ? <Text style={styles.error}>{offlineModelError}</Text> : null}
               <Text style={styles.watchlistMeta}>مجوز: {OFFLINE_MODEL.license} · بررسی رمزنگاری SHA-256 فایل هنوز انجام نمی‌شود.</Text>
             </View>
