@@ -118,3 +118,12 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 - Important deployment constraint: Codal's own service and independent client documentation report direct Iran-network access requirements and rate limiting. This module runs from the mobile device so it can use the user's direct Iranian connection when available; if the phone is routed through a non-Iran VPN, it may be blocked. Do not proxy through an arbitrary foreign backend.
 - Codal's public search API is not a documented official API; its response schema and availability may change. The client treats schema changes and access failures as unavailable, not as empty/negative financial data.
 - Added tests for search, letter parsing, financial table extraction, units, Jalali date validation, caching, 429 cooldown and 403 restrictions.
+
+
+## Direct TSETMC mobile evidence client — 2026-12-23
+
+- Added `mobile/tsetmc-client.ts` for direct, read-only calls from the phone to TSETMC public CDN: current closing-price info, best limits, daily closing history and individual/non-individual client-type volume.
+- Requests are serialized and cached per endpoint; HTTP 429 activates a cooldown and no automatic retry. Instrument code is validated and returned `insCode` must match the requested instrument.
+- The module preserves company ISIN separately from instrument identity, computes top-of-book depth/imbalance and individual/non-individual net volume, and marks `dEven/hEven` as unverified. It explicitly labels history as unadjusted and client-type data as volume, not cash flow.
+- Raw evidence never enables signals. A complete quote/book/history response is still not sufficient for a trade recommendation until source timestamps, adjusted history, corporate actions and source independence are verified.
+- Added tests for quote identity, best limits, daily history, client-type flow, and identity mismatch.
