@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
-
-export type AgahPageSnapshot = {
-  title: string;
-  url: string;
-  capturedAt: string;
-  text: string;
-  tables: string[][];
-};
+import {
+  buildAgahShortReport,
+  serializeAgahRawData,
+  upsertAgahSnapshot,
+  type AgahPageSnapshot,
+} from "./agah-data";
 
 type Props = {
-  onPageRead: (snapshot: AgahPageSnapshot) => void;
-  onAnalyze: (question: string) => void;
+  onPageRead: (pages: AgahPageSnapshot[]) => void;
+  onAnalyze: (question: string, pages: AgahPageSnapshot[]) => void;
   canAnalyze: boolean;
+  analysisBusy: boolean;
   analysisResult: string;
   onClear: () => void;
 };
@@ -33,13 +33,13 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysisResult, onClear }: Props) {
+export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
-  const [snapshot, setSnapshot] = useState<AgahPageSnapshot | null>(null);
-  const [question] = useState("به‌عنوان تحلیل‌گر بازار سرمایه ایران، داده‌های قابل مشاهده آگاه را بررسی کن. ابتدا تاریخ و تازگی داده را مشخص کن؛ پرتفوی، مانده نقد، دارایی‌ها، ارزش و سود/زیان را در صورت وجود استخراج کن؛ دیدبان را جداگانه بررسی کن؛ برای افق‌های ۱ تا ۲ روز، ۳ تا ۷ روز و ۱ تا ۴ هفته سناریو، ریسک، نقطه ابطال و بازده احتمالی را فقط با داده کافی ارائه بده. داده ناقص یا متناقض را اعلام کن و هیچ عددی را حدس نزن. هیچ سفارش خودکاری انجام نده.");
+  const [pages, setPages] = useState<AgahPageSnapshot[]>([]);
+  const [copyStatus, setCopyStatus] = useState("");
   const loadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearLoadTimeout = useCallback(() => {
@@ -122,16 +122,57 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
         tables,
       };
       if (!next.text && tables.length === 0) {
-        setStatus("متن یا جدول قابل مشاهده‌ای پیدا نشد. پس از ورود، صفحه پرتفوی یا دیدبان را باز کن و دوباره بخوان.");
+        setStatus("متن یا جدول قابل مشاهده‌ای پیدا نشد. صفحه قبلی حفظ شد؛ پس از ورود، صفحه پرتفوی یا دیدبان را باز کن و دوباره بخوان.");
         return;
       }
-      setSnapshot(next);
-      onPageRead(next);
-      setStatus(`اطلاعات صفحه دریافت شد: ${text.length.toLocaleString("fa-IR")} نویسه و ${tables.length.toLocaleString("fa-IR")} جدول. این داده فقط در حافظه موقت برنامه است.`);
+      setPages((current) => {
+        const updated = upsertAgahSnapshot(current, next);
+        onPageRead(updated);
+        return updated;
+      });
+      setCopyStatus("");
+      setStatus("صفحه ثبت شد. برای پوشش بخش‌های دیگر حساب، در مرورگر به صفحه بعد برو و دوباره «ثبت صفحه جاری» را بزن.");
     } catch {
-      setStatus("پاسخ صفحه قابل پردازش نبود؛ دوباره تلاش کن.");
+      setStatus("پاسخ صفحه قابل پردازش نبود؛ صفحه‌های قبلی حفظ شده‌اند. دوباره تلاش کن.");
     }
   }, [onPageRead]);
+
+  const clearPages = () => {
+    setPages([]);
+    setCopyStatus("");
+    onClear();
+    setStatus("مجموعه داده‌های خوانده‌شده از حافظه موقت برنامه پاک شد.");
+  };
+
+  const copyShortReport = async () => {
+    if (!pages.length) return;
+    try {
+      await Clipboard.setStringAsync(buildAgahShortReport(pages));
+      setCopyStatus("گزارش کوتاه در کلیپ‌بورد کپی شد.");
+    } catch {
+      setCopyStatus("کپی گزارش کوتاه ناموفق بود.");
+    }
+  };
+
+  const copyRawData = async () => {
+    if (!pages.length) return;
+    try {
+      await Clipboard.setStringAsync(serializeAgahRawData(pages));
+      setCopyStatus("داده خام صفحات ثبت‌شده در کلیپ‌بورد کپی شد.");
+    } catch {
+      setCopyStatus("کپی داده خام ناموفق بود.");
+    }
+  };
+
+  const removePage = (url: string) => {
+    setPages((current) => {
+      const updated = current.filter((page) => page.url !== url);
+      onPageRead(updated);
+      return updated;
+    });
+  };
+
+  const question = "تحلیل جامع اطلاعات ثبت‌شده آگاه را انجام بده. ابتدا پوشش صفحات، تازگی و محدودیت داده را مشخص کن. اطلاعات پرتفوی، نقد، دارایی‌ها، معاملات، سود و زیان و دیدبان را فقط در صورت وجود استخراج و تطبیق بده. نمادهای در معرض ریزش، شکست حمایت یا نزدیک مقاومت را با شواهد، زمان، سناریو و نقطه ابطال اولویت‌بندی کن. داده ناقص یا متناقض را اعلام کن و هیچ عددی را حدس نزن. هیچ سفارش خودکاری انجام نده.";
 
   return (
     <View style={styles.screen}>
@@ -141,7 +182,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
         <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.goBack()} disabled={!navigation?.canGoBack}><Text style={styles.buttonText}>قبلی</Text></TouchableOpacity>
         <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.goForward()} disabled={!navigation?.canGoForward}><Text style={styles.buttonText}>بعدی</Text></TouchableOpacity>
         <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.reload()}><Text style={styles.buttonText}>بازخوانی</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.readButton} onPress={readVisiblePage}><Text style={styles.readButtonText}>خواندن اطلاعات صفحه</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.readButton} onPress={readVisiblePage}><Text style={styles.readButtonText}>ثبت صفحه جاری</Text></TouchableOpacity>
       </View>
       <View style={styles.browser}>
         <WebView
@@ -181,24 +222,45 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
         {busy ? <View pointerEvents="none" style={styles.loading}><ActivityIndicator color="#d4af37" /><Text style={styles.hint}>در حال بارگذاری آساتریدر...</Text><Text style={styles.loadingHint}>این وضعیت حداکثر پس از ۲۵ ثانیه به پیام قابل اقدام تبدیل می‌شود.</Text></View> : null}
       </View>
       <Text style={styles.status}>{status}</Text>
-      {snapshot ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>داده دریافت‌شده از آگاه</Text>
-          <Text style={styles.hint}>صفحه: {snapshot.title} · جدول‌ها: {snapshot.tables.length} · زمان دریافت: {new Date(snapshot.capturedAt).toLocaleTimeString("fa-IR")}</Text>
-          <Text style={styles.preview} numberOfLines={8}>{snapshot.text}</Text>
-          <TouchableOpacity onPress={() => { setSnapshot(null); onClear(); setStatus("داده خوانده‌شده از حافظه موقت برنامه پاک شد."); }} style={styles.clearButton}>
-            <Text style={styles.clearText}>پاک‌کردن داده خوانده‌شده</Text>
-          </TouchableOpacity>
+
+      <View style={styles.panel}>
+        <View style={styles.panelHeader}>
+          <Text style={styles.panelTitle}>واسط داده آگاه</Text>
+          <Text style={styles.count}>{pages.length.toLocaleString("fa-IR")} صفحه ثبت‌شده</Text>
         </View>
-      ) : null}
+        <Text style={styles.hint}>این روش، پیمایش و ثبت دستی صفحات قابل مشاهده است؛ API خصوصی یا اسکن خودکار کل حساب نیست. هر صفحه را باز کن و «ثبت صفحه جاری» را بزن.</Text>
+        {pages.length > 0 ? (
+          <>
+            <View style={styles.copyActions}>
+              <TouchableOpacity onPress={copyShortReport} style={styles.secondaryButton}><Text style={styles.secondaryText}>کپی گزارش کوتاه</Text></TouchableOpacity>
+              <TouchableOpacity onPress={copyRawData} style={styles.secondaryButton}><Text style={styles.secondaryText}>کپی داده خام</Text></TouchableOpacity>
+            </View>
+            {copyStatus ? <Text style={styles.status}>{copyStatus}</Text> : null}
+            {pages.map((page, index) => (
+              <View key={page.url} style={styles.pageRow}>
+                <View style={styles.pageInfo}>
+                  <Text style={styles.pageTitle}>{index + 1}. {page.title || "صفحه بدون عنوان"}</Text>
+                  <Text style={styles.pageMeta}>{page.tables.length} جدول · {page.text.length.toLocaleString("fa-IR")} نویسه</Text>
+                  <Text style={styles.pageUrl} numberOfLines={1}>{page.url}</Text>
+                </View>
+                <TouchableOpacity onPress={() => removePage(page.url)} style={styles.removeButton}><Text style={styles.removeText}>حذف</Text></TouchableOpacity>
+              </View>
+            ))}
+            <TouchableOpacity onPress={clearPages} style={styles.clearButton}><Text style={styles.clearText}>پاک‌کردن همه صفحات ثبت‌شده</Text></TouchableOpacity>
+          </>
+        ) : (
+          <Text style={styles.emptyReport}>هنوز صفحه‌ای ثبت نشده است. ابتدا وارد حساب شو و صفحه پرتفوی یا دیدبان را ثبت کن.</Text>
+        )}
+      </View>
+
       <View style={styles.analysisDocument}>
         <View style={styles.documentHeader}>
           <Text style={styles.documentEyebrow}>SADI / AI RADAR REPORT</Text>
           <Text style={styles.documentTitle}>تحلیل رادار</Text>
         </View>
-        <Text style={styles.hint}>گزارش تحلیلی اطلاعات آگاه مستقیماً در همین بخش ساخته می‌شود؛ نیازی به کپی یا Paste نیست.</Text>
-        <TouchableOpacity disabled={!snapshot || !canAnalyze} onPress={() => onAnalyze(question)} style={[styles.analyzeButton, (!snapshot || !canAnalyze) && styles.disabled]}>
-          <Text style={styles.analyzeText}>{!snapshot ? "ابتدا اطلاعات صفحه آگاه را بخوان" : canAnalyze ? "تحلیل اطلاعات آگاه با رادار AI" : "برای تحلیل، مدل آفلاین را بارگذاری کن"}</Text>
+        <Text style={styles.hint}>تمام صفحات ثبت‌شده مستقیماً به مدل آفلاین فرستاده می‌شوند؛ نیازی به کپی یا Paste نیست.</Text>
+        <TouchableOpacity disabled={!pages.length || !canAnalyze || analysisBusy} onPress={() => onAnalyze(question, pages)} style={[styles.analyzeButton, (!pages.length || !canAnalyze || analysisBusy) && styles.disabled]}>
+          <Text style={styles.analyzeText}>{analysisBusy ? "در حال تحلیل اطلاعات ثبت‌شده..." : !pages.length ? "ابتدا صفحات آگاه را ثبت کن" : canAnalyze ? "تحلیل مجموعه صفحات با رادار AI" : "برای تحلیل، مدل آفلاین را بارگذاری کن"}</Text>
         </TouchableOpacity>
         {analysisResult ? (
           <View style={styles.reportBody}>
@@ -206,7 +268,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
             <Text style={styles.result}>{analysisResult}</Text>
           </View>
         ) : (
-          <Text style={styles.emptyReport}>پس از خواندن اطلاعات آگاه و انتخاب دکمه تحلیل، گزارش در این قسمت نمایش داده می‌شود.</Text>
+          <Text style={styles.emptyReport}>پس از ثبت صفحات و انتخاب دکمه تحلیل، گزارش در همین بخش نمایش داده می‌شود.</Text>
         )}
       </View>
     </View>
@@ -222,25 +284,35 @@ const styles = StyleSheet.create({
   buttonText: { color: "#e5c76c", fontSize: 11, fontWeight: "700" },
   readButton: { backgroundColor: "#d4af37", borderRadius: 9, paddingVertical: 9, paddingHorizontal: 12 },
   readButtonText: { color: "#111", fontSize: 11, fontWeight: "800" },
-  browser: { height: 520, overflow: "hidden", borderWidth: 1, borderColor: "#66552b", borderRadius: 12, backgroundColor: "#fff" },
+  browser: { height: 480, overflow: "hidden", borderWidth: 1, borderColor: "#66552b", borderRadius: 12, backgroundColor: "#fff" },
   webView: { flex: 1 },
   loading: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center", gap: 8 },
   loadingHint: { color: "#c9c2ad", fontSize: 10, textAlign: "center", lineHeight: 16, paddingHorizontal: 18 },
   status: { color: "#d4af37", fontSize: 11, textAlign: "right", lineHeight: 18 },
-  card: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#51452b", borderRadius: 14, padding: 13, gap: 9 },
-  cardTitle: { color: "#eee7d5", fontWeight: "800", textAlign: "right" },
-  preview: { color: "#d0c9b8", fontSize: 11, lineHeight: 18, textAlign: "right", maxHeight: 160 },
-  result: { color: "#eee7d5", fontSize: 12, lineHeight: 22, textAlign: "right", backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 12 },
-  input: { minHeight: 70, color: "#f0eadb", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 10, textAlign: "right", textAlignVertical: "top" },
-  analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
-  analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
+  panel: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#51452b", borderRadius: 14, padding: 13, gap: 10 },
+  panelHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
+  panelTitle: { color: "#f0d47a", fontSize: 16, fontWeight: "900", textAlign: "right" },
+  count: { color: "#d4af37", fontSize: 11, fontWeight: "800" },
+  copyActions: { flexDirection: "row-reverse", gap: 8 },
+  secondaryButton: { flex: 1, borderWidth: 1, borderColor: "#806b35", borderRadius: 9, padding: 10, alignItems: "center" },
+  secondaryText: { color: "#e5c76c", fontSize: 11, fontWeight: "800" },
+  pageRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#302a1d" },
+  pageInfo: { flex: 1, gap: 3 },
+  pageTitle: { color: "#eee7d5", fontSize: 12, fontWeight: "800", textAlign: "right" },
+  pageMeta: { color: "#b8b2a3", fontSize: 10, textAlign: "right" },
+  pageUrl: { color: "#8e846d", fontSize: 9, textAlign: "right" },
+  removeButton: { padding: 8 },
+  removeText: { color: "#d58c7b", fontSize: 10, fontWeight: "700" },
+  emptyReport: { color: "#999181", fontSize: 11, lineHeight: 20, textAlign: "right", paddingVertical: 8 },
   analysisDocument: { backgroundColor: "#11110f", borderWidth: 1, borderColor: "#8a702d", borderRadius: 15, padding: 15, gap: 12 },
   documentHeader: { gap: 4, alignItems: "flex-end", borderBottomWidth: 1, borderBottomColor: "#51452b", paddingBottom: 10 },
   documentEyebrow: { color: "#a48b4b", fontSize: 9, letterSpacing: 1.4, fontWeight: "800" },
   documentTitle: { color: "#f0d47a", fontSize: 19, fontWeight: "900", textAlign: "right" },
   reportBody: { gap: 8 },
   reportLabel: { color: "#e5c76c", fontSize: 12, fontWeight: "800", textAlign: "right" },
-  emptyReport: { color: "#999181", fontSize: 11, lineHeight: 20, textAlign: "right", paddingVertical: 8 },
+  result: { color: "#eee7d5", fontSize: 12, lineHeight: 22, textAlign: "right", backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 12 },
+  analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
+  analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
   clearButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 10, padding: 10, alignItems: "center" },
   clearText: { color: "#e28b79", fontSize: 11, fontWeight: "700" },
   disabled: { opacity: 0.45 },
