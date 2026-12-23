@@ -1,5 +1,5 @@
 name: Build Android APK
-run-name: Build SADI TRADER AI 0.6.0 APK
+run-name: Build SADI TRADER AI 0.6.1 APK
 
 on:
   workflow_dispatch:
@@ -10,6 +10,7 @@ on:
       - "mobile/app.json"
       - "mobile/package.json"
       - "mobile/offline-model.ts"
+      - "mobile/package.json"
       - "mobile/App.tsx"
       - "mobile/codal-client.ts"
       - "mobile/tsetmc-client.ts"
