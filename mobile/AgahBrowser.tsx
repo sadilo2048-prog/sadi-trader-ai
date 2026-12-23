@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 
@@ -40,6 +40,32 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
   const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
   const [snapshot, setSnapshot] = useState<AgahPageSnapshot | null>(null);
   const [question, setQuestion] = useState("اطلاعات قابل مشاهده این صفحه را خلاصه کن و موارد مهم پرتفوی و دیدبان را جداگانه توضیح بده.");
+  const loadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLoadTimeout = useCallback(() => {
+    if (loadTimeout.current) {
+      clearTimeout(loadTimeout.current);
+      loadTimeout.current = null;
+    }
+  }, []);
+
+  const beginLoading = useCallback(() => {
+    clearLoadTimeout();
+    setBusy(true);
+    setStatus("در حال اتصال به آساتریدر آگاه...");
+    loadTimeout.current = setTimeout(() => {
+      setBusy(false);
+      setStatus("بارگذاری صفحه بیش از حد طول کشید. ممکن است سایت در حال تکمیل ورود یا دریافت داده باشد؛ صفحه را بازخوانی کن یا اتصال اینترنت را بررسی کن.");
+      loadTimeout.current = null;
+    }, 25000);
+  }, [clearLoadTimeout]);
+
+  const finishLoading = useCallback(() => {
+    clearLoadTimeout();
+    setBusy(false);
+  }, [clearLoadTimeout]);
+
+  useEffect(() => () => clearLoadTimeout(), [clearLoadTimeout]);
 
   const readVisiblePage = useCallback(() => {
     setStatus("در حال خواندن متن و جدول‌های قابل مشاهده صفحه...");
@@ -128,10 +154,18 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
             return allowed;
           }}
           onNavigationStateChange={setNavigation}
-          onLoadStart={() => setBusy(true)}
-          onLoadEnd={() => setBusy(false)}
-          onError={() => { setBusy(false); setStatus("بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن."); }}
+          onLoadStart={beginLoading}
+          onLoadProgress={(event) => {
+            if (event.nativeEvent.progress >= 0.85) finishLoading();
+          }}
+          onLoad={finishLoading}
+          onLoadEnd={finishLoading}
+          onError={() => {
+            finishLoading();
+            setStatus("بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن.");
+          }}
           onHttpError={(event) => {
+            finishLoading();
             if (event.nativeEvent.statusCode >= 400) setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
           }}
           onMessage={handleMessage}
@@ -144,7 +178,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
           allowsBackForwardNavigationGestures
           style={styles.webView}
         />
-        {busy ? <View style={styles.loading}><ActivityIndicator color="#d4af37" /><Text style={styles.hint}>در حال بارگذاری آساتریدر...</Text></View> : null}
+        {busy ? <View pointerEvents="none" style={styles.loading}><ActivityIndicator color="#d4af37" /><Text style={styles.hint}>در حال بارگذاری آساتریدر...</Text><Text style={styles.loadingHint}>این وضعیت حداکثر پس از ۲۵ ثانیه به پیام قابل اقدام تبدیل می‌شود.</Text></View> : null}
       </View>
       <Text style={styles.status}>{status}</Text>
       {snapshot ? (
@@ -178,6 +212,7 @@ const styles = StyleSheet.create({
   browser: { height: 520, overflow: "hidden", borderWidth: 1, borderColor: "#66552b", borderRadius: 12, backgroundColor: "#fff" },
   webView: { flex: 1 },
   loading: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center", gap: 8 },
+  loadingHint: { color: "#c9c2ad", fontSize: 10, textAlign: "center", lineHeight: 16, paddingHorizontal: 18 },
   status: { color: "#d4af37", fontSize: 11, textAlign: "right", lineHeight: 18 },
   card: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#51452b", borderRadius: 14, padding: 13, gap: 9 },
   cardTitle: { color: "#eee7d5", fontWeight: "800", textAlign: "right" },
