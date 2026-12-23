@@ -11,6 +11,7 @@ on:
       - "mobile/package.json"
       - "mobile/offline-model.ts"
       - "mobile/App.tsx"
+      - "mobile/AgahBrowser.tsx"
       - "mobile/codal-client.ts"
       - "mobile/tsetmc-client.ts"
       - "mobile/macro-risk.ts"
