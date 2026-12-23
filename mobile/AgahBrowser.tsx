@@ -1,0 +1,183 @@
+import React, { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
+
+export type AgahPageSnapshot = {
+  title: string;
+  url: string;
+  capturedAt: string;
+  text: string;
+  tables: string[][];
+};
+
+type Props = {
+  onPageRead: (snapshot: AgahPageSnapshot) => void;
+  onAnalyze: (question: string) => void;
+  canAnalyze: boolean;
+};
+
+const START_URL = "https://online.agah.com";
+const MAX_TEXT = 12000;
+const MAX_TABLES = 12;
+const MAX_ROWS = 30;
+
+function isAgahUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === "https:" &&
+      (url.hostname === "agah.com" || url.hostname.endsWith(".agah.com"));
+  } catch {
+    return false;
+  }
+}
+
+export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze }: Props) {
+  const webView = useRef<WebView>(null);
+  const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
+  const [snapshot, setSnapshot] = useState<AgahPageSnapshot | null>(null);
+  const [question, setQuestion] = useState("اطلاعات قابل مشاهده این صفحه را خلاصه کن و موارد مهم پرتفوی و دیدبان را جداگانه توضیح بده.");
+
+  const readVisiblePage = useCallback(() => {
+    setStatus("در حال خواندن متن و جدول‌های قابل مشاهده صفحه...");
+    const script = `
+      (function () {
+        try {
+          const clean = (value) => String(value || "").replace(/\\s+/g, " ").trim();
+          const tables = Array.from(document.querySelectorAll("table"))
+            .slice(0, ${MAX_TABLES})
+            .map((table) => Array.from(table.querySelectorAll("tr"))
+              .slice(0, ${MAX_ROWS})
+              .map((row) => clean(row.innerText))
+              .filter(Boolean))
+            .filter((rows) => rows.length > 0);
+          const payload = {
+            type: "SADI_AGAH_VISIBLE_PAGE",
+            title: clean(document.title),
+            url: location.href,
+            text: clean(document.body ? document.body.innerText : "").slice(0, ${MAX_TEXT}),
+            tables: tables
+          };
+          window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+        } catch (error) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: "SADI_AGAH_READ_ERROR",
+            error: String(error && error.message || error).slice(0, 300)
+          }));
+        }
+      })();
+      true;
+    `;
+    webView.current?.injectJavaScript(script);
+  }, []);
+
+  const handleMessage = useCallback((event: WebViewMessageEvent) => {
+    try {
+      const payload = JSON.parse(event.nativeEvent.data) as Record<string, unknown>;
+      if (payload.type === "SADI_AGAH_READ_ERROR") {
+        setStatus(`خواندن صفحه ناموفق بود: ${String(payload.error || "خطای نامشخص")}`);
+        return;
+      }
+      if (payload.type !== "SADI_AGAH_VISIBLE_PAGE") return;
+      const text = typeof payload.text === "string" ? payload.text.slice(0, MAX_TEXT) : "";
+      const tables = Array.isArray(payload.tables)
+        ? payload.tables.slice(0, MAX_TABLES).map((table) =>
+            Array.isArray(table) ? table.slice(0, MAX_ROWS).map((cell) => String(cell).slice(0, 500)) : [],
+          )
+        : [];
+      const next: AgahPageSnapshot = {
+        title: typeof payload.title === "string" ? payload.title.slice(0, 200) : "صفحه آگاه",
+        url: typeof payload.url === "string" && isAgahUrl(payload.url) ? payload.url : START_URL,
+        capturedAt: new Date().toISOString(),
+        text,
+        tables,
+      };
+      if (!next.text && tables.length === 0) {
+        setStatus("متن یا جدول قابل مشاهده‌ای پیدا نشد. پس از ورود، صفحه پرتفوی یا دیدبان را باز کن و دوباره بخوان.");
+        return;
+      }
+      setSnapshot(next);
+      onPageRead(next);
+      setStatus(`اطلاعات صفحه دریافت شد: ${text.length.toLocaleString("fa-IR")} نویسه و ${tables.length.toLocaleString("fa-IR")} جدول. این داده فقط در حافظه موقت برنامه است.`);
+    } catch {
+      setStatus("پاسخ صفحه قابل پردازش نبود؛ دوباره تلاش کن.");
+    }
+  }, [onPageRead]);
+
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.title}>مرورگر داخلی آساتریدر آگاه</Text>
+      <Text style={styles.hint}>ورود در دامنه رسمی آگاه انجام می‌شود. برنامه فقط متن و جدول‌های قابل مشاهده را با درخواست خودت می‌خواند؛ رمز و کد ورود استخراج یا ذخیره نمی‌شوند.</Text>
+      <View style={styles.actions}>
+        <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.goBack()} disabled={!navigation?.canGoBack}><Text style={styles.buttonText}>قبلی</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.goForward()} disabled={!navigation?.canGoForward}><Text style={styles.buttonText}>بعدی</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.reload()}><Text style={styles.buttonText}>بازخوانی</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.readButton} onPress={readVisiblePage}><Text style={styles.readButtonText}>خواندن اطلاعات صفحه</Text></TouchableOpacity>
+      </View>
+      <View style={styles.browser}>
+        <WebView
+          ref={webView}
+          source={{ uri: START_URL }}
+          originWhitelist={["https://*"]}
+          onShouldStartLoadWithRequest={(request) => {
+            const allowed = isAgahUrl(request.url);
+            if (!allowed) setStatus("این نشانی خارج از دامنه امن آگاه است و در مرورگر داخلی باز نمی‌شود.");
+            return allowed;
+          }}
+          onNavigationStateChange={setNavigation}
+          onLoadStart={() => setBusy(true)}
+          onLoadEnd={() => setBusy(false)}
+          onError={() => { setBusy(false); setStatus("بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن."); }}
+          onHttpError={(event) => {
+            if (event.nativeEvent.statusCode >= 400) setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
+          }}
+          onMessage={handleMessage}
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          setSupportMultipleWindows={false}
+          javaScriptCanOpenWindowsAutomatically={false}
+          allowsBackForwardNavigationGestures
+          style={styles.webView}
+        />
+        {busy ? <View style={styles.loading}><ActivityIndicator color="#d4af37" /><Text style={styles.hint}>در حال بارگذاری آساتریدر...</Text></View> : null}
+      </View>
+      <Text style={styles.status}>{status}</Text>
+      {snapshot ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>داده خوانده‌شده</Text>
+          <Text style={styles.hint}>صفحه: {snapshot.title} · جدول‌ها: {snapshot.tables.length} · زمان دریافت: {new Date(snapshot.capturedAt).toLocaleTimeString("fa-IR")}</Text>
+          <Text style={styles.preview} numberOfLines={8}>{snapshot.text}</Text>
+          <TextInput value={question} onChangeText={setQuestion} multiline style={styles.input} placeholder="پرسش برای تحلیل..." placeholderTextColor="#777" />
+          <TouchableOpacity disabled={!canAnalyze || !question.trim()} onPress={() => onAnalyze(question.trim())} style={[styles.analyzeButton, (!canAnalyze || !question.trim()) && styles.disabled]}>
+            <Text style={styles.analyzeText}>{canAnalyze ? "تحلیل با مدل هوش مصنوعی آفلاین" : "برای تحلیل، ابتدا مدل را در بخش رادار بارگذاری کن"}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { gap: 12 },
+  title: { color: "#f0d47a", fontSize: 20, fontWeight: "800", textAlign: "right" },
+  hint: { color: "#b8b2a3", fontSize: 11, lineHeight: 19, textAlign: "right" },
+  actions: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 },
+  smallButton: { backgroundColor: "#25221a", borderColor: "#66552b", borderWidth: 1, borderRadius: 9, paddingVertical: 9, paddingHorizontal: 10 },
+  buttonText: { color: "#e5c76c", fontSize: 11, fontWeight: "700" },
+  readButton: { backgroundColor: "#d4af37", borderRadius: 9, paddingVertical: 9, paddingHorizontal: 12 },
+  readButtonText: { color: "#111", fontSize: 11, fontWeight: "800" },
+  browser: { height: 520, overflow: "hidden", borderWidth: 1, borderColor: "#66552b", borderRadius: 12, backgroundColor: "#fff" },
+  webView: { flex: 1 },
+  loading: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center", gap: 8 },
+  status: { color: "#d4af37", fontSize: 11, textAlign: "right", lineHeight: 18 },
+  card: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#51452b", borderRadius: 14, padding: 13, gap: 9 },
+  cardTitle: { color: "#eee7d5", fontWeight: "800", textAlign: "right" },
+  preview: { color: "#d0c9b8", fontSize: 11, lineHeight: 18, textAlign: "right", maxHeight: 160 },
+  input: { minHeight: 70, color: "#f0eadb", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 10, textAlign: "right", textAlignVertical: "top" },
+  analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
+  analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
+  disabled: { opacity: 0.45 },
+});
