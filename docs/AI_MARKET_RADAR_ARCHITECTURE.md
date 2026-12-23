@@ -109,3 +109,12 @@ Read-only market analysis only. No automatic broker orders. No guaranteed profit
 - It distinguishes risk-on / neutral / risk-off, flags currency stress and commodity shocks separately, and proposes only a research risk-budget multiplier. It does not infer a local sector buy/sell signal from foreign-market moves.
 - The module is not yet connected to a live global data provider; do not show it as live until provider terms, timestamps, and cross-source checks are validated.
 - Added tests for risk-on/off, missing VIX, stale data and unverified feeds.
+
+
+## Read-only Codal disclosures and statements — 2026-12-23
+
+- Added `mobile/codal-client.ts` for direct, read-only calls from the user's phone to Codal search and letter pages. It supports Jalali date filters, company symbol, category/type, report period, tracing number, PDF/Excel links, and extraction of visible financial-statement tables from the page datasource.
+- Requests are serialized with a minimum 2.2-second gap, cached (search 2 minutes, letter 1 hour), and never automatically retried after HTTP 429 or 403. A 429 activates a 60-second cooldown; 403 is reported as possible geo/access restriction. No CAPTCHA solving or access bypass is implemented.
+- Important deployment constraint: Codal's own service and independent client documentation report direct Iran-network access requirements and rate limiting. This module runs from the mobile device so it can use the user's direct Iranian connection when available; if the phone is routed through a non-Iran VPN, it may be blocked. Do not proxy through an arbitrary foreign backend.
+- Codal's public search API is not a documented official API; its response schema and availability may change. The client treats schema changes and access failures as unavailable, not as empty/negative financial data.
+- Added tests for search, letter parsing, financial table extraction, units, Jalali date validation, caching, 429 cooldown and 403 restrictions.
