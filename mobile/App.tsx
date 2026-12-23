@@ -19,6 +19,7 @@ import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInst
 import {
   ActivityIndicator,
   Dimensions,
+  Modal,
   Platform,
   SafeAreaView,
   ScrollView,
@@ -81,30 +82,80 @@ const TabNavigation = React.memo(function TabNavigation(props: {
   onResetSelectedSymbol: (value: null) => void;
 }) {
   const { activeTab, onSelect, onResetSelectedSymbol } = props;
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const selectTab = (tab: AppTab) => {
+    if (tab === "symbols") onResetSelectedSymbol(null);
+    onSelect(tab);
+    setDrawerOpen(false);
+  };
+  const primaryTabs: Array<{ id: AppTab; label: string }> = [
+    { id: "dashboard", label: "داشبورد" },
+    { id: "radar", label: "رادار AI" },
+    { id: "agah", label: "آگاه" },
+    { id: "watchlist", label: "واچ‌لیست" },
+  ];
+  const secondaryTabs: Array<{ id: AppTab; label: string; description: string }> = [
+    { id: "symbols", label: "نمادها", description: "فهرست و جست‌وجوی نمادهای بازار" },
+    { id: "diagnostics", label: "عیب‌یابی", description: "آزمایش اتصال و گزارش‌های فنی" },
+    { id: "version", label: "نسخه و به‌روزرسانی", description: "اطلاعات ساخت و کنترل نسخه" },
+  ];
   return (
-    <View style={styles.tabs}>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "dashboard" }} onPress={() => onSelect("dashboard")} style={[styles.tab, activeTab === "dashboard" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "dashboard" && styles.activeTabText]}>داشبورد</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "radar" }} onPress={() => onSelect("radar")} style={[styles.tab, activeTab === "radar" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "radar" && styles.activeTabText]}>رادار AI</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "agah" }} onPress={() => onSelect("agah")} style={[styles.tab, activeTab === "agah" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "agah" && styles.activeTabText]}>آگاه</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "watchlist" }} onPress={() => onSelect("watchlist")} style={[styles.tab, activeTab === "watchlist" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "watchlist" && styles.activeTabText]}>واچ‌لیست</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "symbols" }} onPress={() => { onResetSelectedSymbol(null); onSelect("symbols"); }} style={[styles.tab, activeTab === "symbols" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "symbols" && styles.activeTabText]}>نمادها</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "version" }} onPress={() => onSelect("version")} style={[styles.tab, activeTab === "version" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "version" && styles.activeTabText]}>نسخه</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeTab === "diagnostics" }} onPress={() => onSelect("diagnostics")} style={[styles.tab, activeTab === "diagnostics" && styles.activeTab]}>
-        <Text style={[styles.tabText, activeTab === "diagnostics" && styles.activeTabText]}>عیب‌یابی</Text>
-      </TouchableOpacity>
-    </View>
+    <>
+      <View style={styles.tabs}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="باز کردن سایر بخش‌ها"
+          accessibilityState={{ expanded: drawerOpen }}
+          onPress={() => setDrawerOpen(true)}
+          style={[styles.moreTabButton, secondaryTabs.some((tab) => tab.id === activeTab) && styles.activeTab]}
+        >
+          <Text style={[styles.tabText, secondaryTabs.some((tab) => tab.id === activeTab) && styles.activeTabText]}>☰ بیشتر</Text>
+        </TouchableOpacity>
+        {primaryTabs.map((tab) => (
+          <TouchableOpacity
+            key={tab.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeTab === tab.id }}
+            onPress={() => selectTab(tab.id)}
+            style={[styles.tab, activeTab === tab.id && styles.activeTab]}
+          >
+            <Text numberOfLines={1} style={[styles.tabText, activeTab === tab.id && styles.activeTabText]}>{tab.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Modal visible={drawerOpen} transparent animationType="fade" onRequestClose={() => setDrawerOpen(false)}>
+        <View style={styles.drawerRoot}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="بستن منوی بخش‌ها"
+            activeOpacity={1}
+            onPress={() => setDrawerOpen(false)}
+            style={styles.drawerBackdrop}
+          />
+          <View style={styles.drawerPanel}>
+            <View style={styles.drawerHeader}>
+              <Text style={styles.drawerTitle}>بخش‌های برنامه</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setDrawerOpen(false)} style={styles.drawerClose}>
+                <Text style={styles.drawerCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            {secondaryTabs.map((tab) => (
+              <TouchableOpacity
+                key={tab.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeTab === tab.id }}
+                onPress={() => selectTab(tab.id)}
+                style={[styles.drawerItem, activeTab === tab.id && styles.drawerItemActive]}
+              >
+                <Text style={[styles.drawerItemTitle, activeTab === tab.id && styles.drawerItemTitleActive]}>{tab.label}</Text>
+                <Text style={styles.drawerItemDescription}>{tab.description}</Text>
+              </TouchableOpacity>
+            ))}
+            <Text style={styles.drawerFooter}>SADI TRADER AI</Text>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 });
 
@@ -2956,8 +3007,22 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: "row-reverse", backgroundColor: "#151515", borderRadius: 14, padding: 4, borderWidth: 1, borderColor: "#38332a", gap: 4 },
-  tab: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: "center" },
+  tabs: { flexDirection: "row-reverse", backgroundColor: "#151515", borderRadius: 14, padding: 4, borderWidth: 1, borderColor: "#38332a", gap: 4, alignItems: "center" },
+  tab: { flex: 1, minWidth: 0, paddingVertical: 12, borderRadius: 10, alignItems: "center", paddingHorizontal: 3 },
+  moreTabButton: { minWidth: 64, paddingVertical: 12, paddingHorizontal: 7, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#51452b" },
+  drawerRoot: { flex: 1, flexDirection: "row", justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.58)" },
+  drawerBackdrop: { ...StyleSheet.absoluteFillObject },
+  drawerPanel: { width: 286, maxWidth: "84%", height: "100%", backgroundColor: "#101010", borderLeftWidth: 1, borderLeftColor: "#806a32", paddingTop: 48, paddingHorizontal: 16, paddingBottom: 24, gap: 12, elevation: 18 },
+  drawerHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: "#393225" },
+  drawerTitle: { color: "#f0d47a", fontSize: 18, fontWeight: "800", textAlign: "right" },
+  drawerClose: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#211b0d", borderWidth: 1, borderColor: "#66552b" },
+  drawerCloseText: { color: "#e5c76c", fontSize: 16, fontWeight: "800" },
+  drawerItem: { borderWidth: 1, borderColor: "#373126", borderRadius: 13, backgroundColor: "#171717", padding: 14, gap: 5, alignItems: "flex-end" },
+  drawerItemActive: { borderColor: "#d4af37", backgroundColor: "#211b0d" },
+  drawerItemTitle: { color: "#eee7d5", fontSize: 14, fontWeight: "800", textAlign: "right" },
+  drawerItemTitleActive: { color: "#f0d47a" },
+  drawerItemDescription: { color: "#999386", fontSize: 11, textAlign: "right", lineHeight: 18 },
+  drawerFooter: { marginTop: "auto", color: "#6f6652", textAlign: "center", fontSize: 10, letterSpacing: 2 },
   activeTab: { backgroundColor: "#d4af37" },
   tabText: { color: "#aaa391", fontSize: 12, fontWeight: "700" },
   activeTabText: { color: "#111111" },
