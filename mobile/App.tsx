@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import AgahBrowser, { type AgahPageSnapshot } from "./AgahBrowser";
+import AgahBrowser from "./AgahBrowser";
+import { type AgahPageSnapshot } from "./agah-data";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
@@ -31,7 +32,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.6.0";
+const APP_VERSION = "0.7.0";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -1129,7 +1130,7 @@ export default function App() {
   const [samplingReport, setSamplingReport] = useState("");
   const [samplingSummary, setSamplingSummary] = useState("");
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
-  const [agahPageSnapshot, setAgahPageSnapshot] = useState<AgahPageSnapshot | null>(null);
+  const [agahPageSnapshots, setAgahPageSnapshots] = useState<AgahPageSnapshot[]>([]);
   const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
   const [versionReportStatus, setVersionReportStatus] = useState("");
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
@@ -1344,15 +1345,17 @@ export default function App() {
     }
   };
 
-  const handleAskOfflineAssistant = async (questionOverride?: string) => {
+  const handleAskOfflineAssistant = async (questionOverride?: string, agahPagesOverride?: AgahPageSnapshot[]) => {
     const questionToAsk = (questionOverride ?? assistantQuestion).trim();
+    const capturedAgahPages = agahPagesOverride ?? agahPageSnapshots;
+    const latestAgahPage = capturedAgahPages[capturedAgahPages.length - 1] ?? null;
     if (!questionToAsk || assistantBusy) return;
     setAssistantBusy(true);
     setAssistantAnswer("");
     setOfflineModelError("");
     const evidence: AssistantEvidence = {
       generatedAt: new Date().toISOString(),
-      marketDataStatus: marketRows.length > 0 || agahPageSnapshot ? "partial" : "unavailable",
+      marketDataStatus: marketRows.length > 0 || capturedAgahPages.length > 0 ? "partial" : "unavailable",
       sourceObservations: [
         ...results.map((item) => ({
           source: item.source,
@@ -1361,13 +1364,13 @@ export default function App() {
           identityVerified: false,
           status: item.status,
         })),
-        ...(agahPageSnapshot ? [{
-          source: "Agah Asatrader visible page (user-triggered read)",
-          receivedAt: agahPageSnapshot.capturedAt,
+        ...capturedAgahPages.map((page, index) => ({
+          source: `Agah visible page ${index + 1}: ${page.title}`,
+          receivedAt: page.capturedAt,
           sourceTimestamp: null,
           identityVerified: false,
-          status: "visible_page_read_unverified",
-        }] : []),
+          status: "visible_page_read_unverified_user_guided",
+        })),
         ...(tsetmcEvidence ? [{
           source: "TSETMC public CDN",
           receivedAt: tsetmcEvidence.receivedAt,
@@ -1385,13 +1388,18 @@ export default function App() {
           sourceTimestampStatus: row.sourceTimestampStatus,
           instrumentCode: row.instrumentCode,
         })),
-        ...(agahPageSnapshot ? [{
-          agahVisiblePage: {
-            title: agahPageSnapshot.title,
-            url: agahPageSnapshot.url,
-            capturedAt: agahPageSnapshot.capturedAt,
-            visibleText: agahPageSnapshot.text.slice(0, 10000),
-            visibleTables: agahPageSnapshot.tables.slice(0, 10).map((table) => table.slice(0, 25)),
+        ...(capturedAgahPages.length ? [{
+          agahVisiblePageCollection: {
+            pageCount: capturedAgahPages.length,
+            coverage: "user_guided_visible_pages_only",
+            completeAccountScan: false,
+            pages: capturedAgahPages.map((page) => ({
+              title: page.title,
+              url: page.url,
+              capturedAt: page.capturedAt,
+              visibleText: page.text.slice(0, 8000),
+              visibleTables: page.tables.slice(0, 10).map((table) => table.slice(0, 25)),
+            })),
           },
         }] : []),
         ...(tsetmcEvidence ? [{
@@ -1421,7 +1429,7 @@ export default function App() {
         text: codalLetterDetail.text?.slice(0, 12000) ?? null,
       }] : [],
       limitations: [
-        ...(agahPageSnapshot ? ["اطلاعات آگاه از متن و جدول‌های قابل مشاهده صفحه و با درخواست کاربر خوانده شده است؛ هویت، کامل‌بودن و زمان منبع آن مستقل تأیید نشده و ممکن است شامل اطلاعات شخصی/پرتفوی باشد."] : []),
+        ...(capturedAgahPages.length ? [`${capturedAgahPages.length} صفحه آگاه با اقدام کاربر ثبت شده‌اند؛ این پیمایش راهنمایی‌شده است و اسکن کامل حساب محسوب نمی‌شود. زمان منبع، هویت و کامل‌بودن داده‌ها مستقل تأیید نشده‌اند.`] : []),
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
         ...(tsetmcEvidence ? tsetmcEvidence.notes : ["شواهد جزئی TSETMC هنوز از گوشی دریافت نشده‌اند."]),
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
@@ -2171,11 +2179,12 @@ export default function App() {
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
         {activeTab === "agah" ? (
           <AgahBrowser
-            onPageRead={setAgahPageSnapshot}
-            onAnalyze={(question) => { void handleAskOfflineAssistant(question); }}
+            onPageRead={setAgahPageSnapshots}
+            onAnalyze={(question, pages) => { void handleAskOfflineAssistant(question, pages); }}
             canAnalyze={Boolean(offlineModelStatus?.loaded) && !assistantBusy}
+            analysisBusy={assistantBusy}
             analysisResult={assistantAnswer}
-            onClear={() => { setAgahPageSnapshot(null); setAssistantAnswer(""); }}
+            onClear={() => { setAgahPageSnapshots([]); setAssistantAnswer(""); }}
           />
         ) : activeTab === "radar" ? (
           <View style={styles.screen}>
