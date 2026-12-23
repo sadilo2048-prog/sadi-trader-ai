@@ -92,17 +92,32 @@ export function prepareAgahPagesForAnalysis(pages: AgahPageSnapshot[]): {
   includedPages: number;
   truncated: boolean;
 } {
-  const selected = pages.slice(0, 8);
-  const perPageTextBudget = 600;
-  let truncated = selected.length < pages.length;
-  const prepared = selected.map((page) => {
-    const visibleText = page.text.slice(0, perPageTextBudget);
-    const visibleTables = page.tables.slice(0, 2).map((table) =>
-      table.slice(0, 4).map((cell) => String(cell).slice(0, 120)),
-    );
+  // Keep metadata for every captured page, while allocating a bounded shared
+  // content budget so the offline model does not overflow its context window.
+  const totalContentBudget = 6000;
+  const perPageBudget = pages.length ? Math.max(100, Math.floor(totalContentBudget / pages.length)) : 0;
+  let truncated = false;
+  const prepared = pages.map((page) => {
+    let remaining = perPageBudget;
+    const textBudget = Math.floor(perPageBudget * 0.6);
+    const visibleText = page.text.slice(0, textBudget);
+    remaining -= visibleText.length;
+    const visibleTables: string[][] = [];
+    for (const table of page.tables.slice(0, 4)) {
+      if (remaining <= 0) break;
+      const visibleRows: string[] = [];
+      for (const cell of table.slice(0, 12)) {
+        if (remaining <= 0) break;
+        const value = String(cell).slice(0, Math.min(100, remaining));
+        visibleRows.push(value);
+        remaining -= value.length;
+      }
+      if (visibleRows.length) visibleTables.push(visibleRows);
+    }
+    const includedTableCells = visibleTables.reduce((sum, table) => sum + table.length, 0);
     const pageTruncated = visibleText.length < page.text.length ||
       visibleTables.length < page.tables.length ||
-      page.tables.some((table, index) => table.length > 4 || (page.tables[index] ?? []).some((cell) => String(cell).length > 120));
+      includedTableCells < page.tables.reduce((sum, table) => sum + table.length, 0);
     truncated = truncated || pageTruncated;
     return {
       title: page.title,
