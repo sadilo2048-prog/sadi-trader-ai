@@ -76,3 +76,42 @@ export function serializeAgahRawData(pages: AgahPageSnapshot[]): string {
     snapshots,
   }, null, 2);
 }
+
+export type AgahAnalysisPage = {
+  title: string;
+  url: string;
+  capturedAt: string;
+  visibleText: string;
+  visibleTables: string[][];
+  truncated: boolean;
+};
+
+export function prepareAgahPagesForAnalysis(pages: AgahPageSnapshot[]): {
+  pages: AgahAnalysisPage[];
+  totalPages: number;
+  includedPages: number;
+  truncated: boolean;
+} {
+  const selected = pages.slice(0, 8);
+  const perPageTextBudget = 600;
+  let truncated = selected.length < pages.length;
+  const prepared = selected.map((page) => {
+    const visibleText = page.text.slice(0, perPageTextBudget);
+    const visibleTables = page.tables.slice(0, 2).map((table) =>
+      table.slice(0, 4).map((cell) => String(cell).slice(0, 120)),
+    );
+    const pageTruncated = visibleText.length < page.text.length ||
+      visibleTables.length < page.tables.length ||
+      page.tables.some((table, index) => table.length > 4 || (page.tables[index] ?? []).some((cell) => String(cell).length > 120));
+    truncated = truncated || pageTruncated;
+    return {
+      title: page.title,
+      url: page.url,
+      capturedAt: page.capturedAt,
+      visibleText,
+      visibleTables,
+      truncated: pageTruncated,
+    };
+  });
+  return { pages: prepared, totalPages: pages.length, includedPages: prepared.length, truncated };
+}
