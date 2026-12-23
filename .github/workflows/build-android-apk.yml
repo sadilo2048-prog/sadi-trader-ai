@@ -13,6 +13,8 @@ on:
       - "mobile/offline-model.ts"
       - "mobile/App.tsx"
       - "mobile/AgahBrowser.tsx"
+      - "mobile/agah-data.ts"
+      - "mobile/agah-data.test.ts"
       - "mobile/codal-client.ts"
       - "mobile/tsetmc-client.ts"
       - "mobile/macro-risk.ts"
