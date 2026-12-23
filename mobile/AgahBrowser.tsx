@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
-import * as Clipboard from "expo-clipboard";
 
 export type AgahPageSnapshot = {
   title: string;
@@ -40,39 +39,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
   const [snapshot, setSnapshot] = useState<AgahPageSnapshot | null>(null);
-  const [question, setQuestion] = useState("اطلاعات قابل مشاهده این صفحه را خلاصه کن و موارد مهم پرتفوی و دیدبان را جداگانه توضیح بده.");
-  const [copyStatus, setCopyStatus] = useState("");
-
-  const copySnapshotForAnalysis = useCallback(async () => {
-    if (!snapshot) return;
-    const tableText = snapshot.tables.map((rows, index) => `جدول ${index + 1}:\n${rows.join("\n")}`).join("\n\n");
-    const prompt = [
-      "نقش تو تحلیل‌گر حرفه‌ای بازار سرمایه ایران و دستیار مدیریت پرتفوی من است. داده‌های زیر از صفحه قابل مشاهده حساب آگاه و با اقدام من کپی شده‌اند.",
-      "لطفاً فقط بر اساس شواهد موجود تحلیل کن و هیچ قیمت، موجودی، معامله، سود و زیان یا خبرِ دیده‌نشده‌ای را حدس نزن.",
-      "۱) ابتدا نوع صفحه و تاریخ/زمان داده را تشخیص بده؛ اگر زمان منبع مشخص نیست، صریحاً اعلام کن.",
-      "۲) اطلاعات پرتفوی، مانده نقد، دارایی‌ها، بهای تمام‌شده، ارزش روز، سود/زیان و وزن هر نماد را در صورت وجود استخراج و منظم کن.",
-      "۳) اطلاعات دیدبان و نمادهای قابل توجه را جداگانه بررسی کن و داده‌های ناقص یا متناقض را مشخص کن.",
-      "۴) با توجه به سرمایه و افق‌های نوسان‌گیری ۱ تا ۲ روز، ۳ تا ۷ روز و ۱ تا ۴ هفته، سناریوهای محتمل، ریسک، نقاط ابطال و برآورد بازده را فقط در صورت کافی بودن داده‌ها ارائه کن؛ کارمزد و لغزش را لحاظ کن و سود را تضمین‌شده نشان نده.",
-      "۵) اگر اطلاعات لازم برای محاسبه سود، اندازه موقعیت یا پیشنهاد کافی نیست، دقیقاً بگو چه داده‌ای کم است و از ساختن عدد خودداری کن.",
-      "۶) نتیجه را کوتاه، کاربردی و اولویت‌بندی‌شده بنویس؛ هیچ سفارش یا اقدام خودکاری انجام نده و تصمیم و ثبت سفارش فقط با تأیید دستی من است.",
-      "",
-      `عنوان صفحه: ${snapshot.title}`,
-      `نشانی: ${snapshot.url}`,
-      `زمان دریافت توسط برنامه: ${snapshot.capturedAt}`,
-      "",
-      "متن قابل مشاهده صفحه:",
-      snapshot.text,
-      "",
-      "جدول‌های قابل مشاهده:",
-      tableText || "جدولی استخراج نشد.",
-    ].join("\n");
-    try {
-      await Clipboard.setStringAsync(prompt);
-      setCopyStatus("دستور تحلیل و اطلاعات آگاه با هم کپی شدند؛ فقط در دستیار هوش مصنوعی Paste کن.");
-    } catch {
-      setCopyStatus("کپی انجام نشد؛ دوباره تلاش کن.");
-    }
-  }, [snapshot]);
+  const [question] = useState("به‌عنوان تحلیل‌گر بازار سرمایه ایران، داده‌های قابل مشاهده آگاه را بررسی کن. ابتدا تاریخ و تازگی داده را مشخص کن؛ پرتفوی، مانده نقد، دارایی‌ها، ارزش و سود/زیان را در صورت وجود استخراج کن؛ دیدبان را جداگانه بررسی کن؛ برای افق‌های ۱ تا ۲ روز، ۳ تا ۷ روز و ۱ تا ۴ هفته سناریو، ریسک، نقطه ابطال و بازده احتمالی را فقط با داده کافی ارائه بده. داده ناقص یا متناقض را اعلام کن و هیچ عددی را حدس نزن. هیچ سفارش خودکاری انجام نده.");
   const loadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearLoadTimeout = useCallback(() => {
@@ -216,23 +183,32 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
       <Text style={styles.status}>{status}</Text>
       {snapshot ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>داده خوانده‌شده</Text>
+          <Text style={styles.cardTitle}>داده دریافت‌شده از آگاه</Text>
           <Text style={styles.hint}>صفحه: {snapshot.title} · جدول‌ها: {snapshot.tables.length} · زمان دریافت: {new Date(snapshot.capturedAt).toLocaleTimeString("fa-IR")}</Text>
           <Text style={styles.preview} numberOfLines={8}>{snapshot.text}</Text>
-          <TouchableOpacity onPress={copySnapshotForAnalysis} style={styles.copyButton}>
-            <Text style={styles.copyButtonText}>کپی اطلاعات همراه دستور تحلیل</Text>
-          </TouchableOpacity>
-          {copyStatus ? <Text style={styles.status}>{copyStatus}</Text> : null}
-          <TextInput value={question} onChangeText={setQuestion} multiline style={styles.input} placeholder="پرسش برای تحلیل..." placeholderTextColor="#777" />
-          <TouchableOpacity disabled={!canAnalyze || !question.trim()} onPress={() => onAnalyze(question.trim())} style={[styles.analyzeButton, (!canAnalyze || !question.trim()) && styles.disabled]}>
-            <Text style={styles.analyzeText}>{canAnalyze ? "تحلیل با مدل هوش مصنوعی آفلاین" : "برای تحلیل، ابتدا مدل را در بخش رادار بارگذاری کن"}</Text>
-          </TouchableOpacity>
           <TouchableOpacity onPress={() => { setSnapshot(null); onClear(); setStatus("داده خوانده‌شده از حافظه موقت برنامه پاک شد."); }} style={styles.clearButton}>
             <Text style={styles.clearText}>پاک‌کردن داده خوانده‌شده</Text>
           </TouchableOpacity>
-          {analysisResult ? <Text style={styles.result}>{analysisResult}</Text> : null}
         </View>
       ) : null}
+      <View style={styles.analysisDocument}>
+        <View style={styles.documentHeader}>
+          <Text style={styles.documentEyebrow}>SADI / AI RADAR REPORT</Text>
+          <Text style={styles.documentTitle}>تحلیل رادار</Text>
+        </View>
+        <Text style={styles.hint}>گزارش تحلیلی اطلاعات آگاه مستقیماً در همین بخش ساخته می‌شود؛ نیازی به کپی یا Paste نیست.</Text>
+        <TouchableOpacity disabled={!snapshot || !canAnalyze} onPress={() => onAnalyze(question)} style={[styles.analyzeButton, (!snapshot || !canAnalyze) && styles.disabled]}>
+          <Text style={styles.analyzeText}>{!snapshot ? "ابتدا اطلاعات صفحه آگاه را بخوان" : canAnalyze ? "تحلیل اطلاعات آگاه با رادار AI" : "برای تحلیل، مدل آفلاین را بارگذاری کن"}</Text>
+        </TouchableOpacity>
+        {analysisResult ? (
+          <View style={styles.reportBody}>
+            <Text style={styles.reportLabel}>گزارش تحلیل</Text>
+            <Text style={styles.result}>{analysisResult}</Text>
+          </View>
+        ) : (
+          <Text style={styles.emptyReport}>پس از خواندن اطلاعات آگاه و انتخاب دکمه تحلیل، گزارش در این قسمت نمایش داده می‌شود.</Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -258,8 +234,13 @@ const styles = StyleSheet.create({
   input: { minHeight: 70, color: "#f0eadb", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 10, textAlign: "right", textAlignVertical: "top" },
   analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
   analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
-  copyButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
-  copyButtonText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
+  analysisDocument: { backgroundColor: "#11110f", borderWidth: 1, borderColor: "#8a702d", borderRadius: 15, padding: 15, gap: 12 },
+  documentHeader: { gap: 4, alignItems: "flex-end", borderBottomWidth: 1, borderBottomColor: "#51452b", paddingBottom: 10 },
+  documentEyebrow: { color: "#a48b4b", fontSize: 9, letterSpacing: 1.4, fontWeight: "800" },
+  documentTitle: { color: "#f0d47a", fontSize: 19, fontWeight: "900", textAlign: "right" },
+  reportBody: { gap: 8 },
+  reportLabel: { color: "#e5c76c", fontSize: 12, fontWeight: "800", textAlign: "right" },
+  emptyReport: { color: "#999181", fontSize: 11, lineHeight: 20, textAlign: "right", paddingVertical: 8 },
   clearButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 10, padding: 10, alignItems: "center" },
   clearText: { color: "#e28b79", fontSize: 11, fontWeight: "700" },
   disabled: { opacity: 0.45 },
