@@ -45,7 +45,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
 
   const copySnapshotForAnalysis = useCallback(async () => {
     if (!snapshot) return;
-    const tableText = snapshot.tables.map((rows, index) => `جدول ${index + 1}:\\n${rows.join("\\n")}`).join("\\n\\n");
+    const tableText = snapshot.tables.map((rows, index) => `جدول ${index + 1}:\n${rows.join("\n")}`).join("\n\n");
     const prompt = [
       "نقش تو تحلیل‌گر حرفه‌ای بازار سرمایه ایران و دستیار مدیریت پرتفوی من است. داده‌های زیر از صفحه قابل مشاهده حساب آگاه و با اقدام من کپی شده‌اند.",
       "لطفاً فقط بر اساس شواهد موجود تحلیل کن و هیچ قیمت، موجودی، معامله، سود و زیان یا خبرِ دیده‌نشده‌ای را حدس نزن.",
@@ -65,7 +65,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
       "",
       "جدول‌های قابل مشاهده:",
       tableText || "جدولی استخراج نشد.",
-    ].join("\\n");
+    ].join("\n");
     try {
       await Clipboard.setStringAsync(prompt);
       setCopyStatus("دستور تحلیل و اطلاعات آگاه با هم کپی شدند؛ فقط در دستیار هوش مصنوعی Paste کن.");
