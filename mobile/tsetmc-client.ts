@@ -143,6 +143,7 @@ function normalizeHistory(payload:unknown,code:string):TsetmcHistory{
   if(open===null||high===null||low===null||close===null||volume===null||open<=0||high<=0||low<=0||close<=0||volume<0||high<Math.max(open,close,low)||low>Math.min(open,close,high)){rejectedRows++;continue;}
   candles.push({timestampCandidate:timestampCandidate(r).value,open,high,low,close,volume});
  }
+ candles.sort((a,b)=>(a.timestampCandidate??"").localeCompare(b.timestampCandidate??""));
  return{status:candles.length?"reachable":rows.length?"schema_unrecognized":"empty",candles,rejectedRows,adjustedHistoryVerified:false};
 }
 function normalizeClientType(payload:unknown):TsetmcClientType{
@@ -172,13 +173,14 @@ export class TsetmcClient{
   }finally{release();}
  }
  async fetchEvidence(insCode:string,historyDays=120):Promise<TsetmcEvidence>{
-  const code=validateCode(insCode);const receivedAt=new Date().toISOString();
+  const code=validateCode(insCode);
   const [quoteRaw,bookRaw,historyRaw,clientRaw]=await Promise.all([
    this.get(`ClosingPrice/GetClosingPriceInfo/${code}`,15000),
    this.get(`BestLimits/${code}`,5000),
    this.get(`ClosingPrice/GetClosingPriceDailyList/${code}/${Math.max(1,Math.min(1500,Math.trunc(historyDays)))}`,6*60*60_000),
    this.get(`ClientType/GetClientType/${code}/1/0`,60000),
   ]);
+  const receivedAt=new Date().toISOString();
   const quote=normalizeQuote(quoteRaw,code),orderBook=normalizeBook(bookRaw),history=normalizeHistory(historyRaw,code),clientType=normalizeClientType(clientRaw);
   const identityOk=quote.identityStatus==="matched";
   const ready=identityOk&&quote.status==="reachable"&&orderBook.status==="reachable"&&history.status==="reachable";
