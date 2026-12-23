@@ -2175,12 +2175,13 @@ export default function App() {
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
         {activeTab === "agah" ? (
           <AgahBrowser
+            initialPages={agahPageSnapshots}
             onPageRead={setAgahPageSnapshots}
             onAnalyze={(question, pages) => { void handleAskOfflineAssistant(question, pages); }}
             canAnalyze={Boolean(offlineModelStatus?.loaded) && !assistantBusy}
             analysisBusy={assistantBusy}
             analysisResult={assistantAnswer || offlineModelError}
-            onClear={() => { setAgahPageSnapshots([]); setAssistantAnswer(""); }}
+            onClear={() => { setAgahPageSnapshots([]); setAssistantAnswer(""); setOfflineModelError(""); }}
           />
         ) : activeTab === "radar" ? (
           <View style={styles.screen}>
