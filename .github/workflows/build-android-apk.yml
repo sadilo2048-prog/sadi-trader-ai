@@ -10,6 +10,14 @@ on:
       - "mobile/app.json"
       - "mobile/package.json"
       - "mobile/offline-model.ts"
+      - "mobile/App.tsx"
+      - "mobile/codal-client.ts"
+      - "mobile/macro-risk.ts"
+      - "mobile/market-regime.ts"
+      - "mobile/market-features.ts"
+      - "mobile/position-management.ts"
+      - "mobile/trade-analysis.ts"
+      - "mobile/ai-assistant-prompt.ts"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
