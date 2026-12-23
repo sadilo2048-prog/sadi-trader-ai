@@ -2124,6 +2124,7 @@ export default function App() {
             onAnalyze={(question) => { void handleAskOfflineAssistant(question); }}
             canAnalyze={Boolean(offlineModelStatus?.loaded) && !assistantBusy}
             analysisResult={assistantAnswer}
+            onClear={() => { setAgahPageSnapshot(null); setAssistantAnswer(""); }}
           />
         ) : activeTab === "radar" ? (
           <View style={styles.screen}>
