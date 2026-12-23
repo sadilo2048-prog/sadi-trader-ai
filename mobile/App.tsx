@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgahBrowser from "./AgahBrowser";
-import { type AgahPageSnapshot } from "./agah-data";
+import { prepareAgahPagesForAnalysis, type AgahPageSnapshot } from "./agah-data";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
@@ -1348,6 +1348,7 @@ export default function App() {
   const handleAskOfflineAssistant = async (questionOverride?: string, agahPagesOverride?: AgahPageSnapshot[]) => {
     const questionToAsk = (questionOverride ?? assistantQuestion).trim();
     const capturedAgahPages = agahPagesOverride ?? agahPageSnapshots;
+    const agahAnalysisPayload = prepareAgahPagesForAnalysis(capturedAgahPages);
     if (!questionToAsk || assistantBusy) return;
     setAssistantBusy(true);
     setAssistantAnswer("");
@@ -1389,16 +1390,12 @@ export default function App() {
         })),
         ...(capturedAgahPages.length ? [{
           agahVisiblePageCollection: {
-            pageCount: capturedAgahPages.length,
+            pageCount: agahAnalysisPayload.totalPages,
+            includedPages: agahAnalysisPayload.includedPages,
+            evidenceTruncated: agahAnalysisPayload.truncated,
             coverage: "user_guided_visible_pages_only",
             completeAccountScan: false,
-            pages: capturedAgahPages.map((page) => ({
-              title: page.title,
-              url: page.url,
-              capturedAt: page.capturedAt,
-              visibleText: page.text.slice(0, 8000),
-              visibleTables: page.tables.slice(0, 10).map((table) => table.slice(0, 25)),
-            })),
+            pages: agahAnalysisPayload.pages,
           },
         }] : []),
         ...(tsetmcEvidence ? [{
@@ -1428,7 +1425,7 @@ export default function App() {
         text: codalLetterDetail.text?.slice(0, 12000) ?? null,
       }] : [],
       limitations: [
-        ...(capturedAgahPages.length ? [`${capturedAgahPages.length} صفحه آگاه با اقدام کاربر ثبت شده‌اند؛ این پیمایش راهنمایی‌شده است و اسکن کامل حساب محسوب نمی‌شود. زمان منبع، هویت و کامل‌بودن داده‌ها مستقل تأیید نشده‌اند.`] : []),
+        ...(capturedAgahPages.length ? [`${capturedAgahPages.length} صفحه آگاه با اقدام کاربر ثبت شده‌اند؛ این پیمایش راهنمایی‌شده است و اسکن کامل حساب محسوب نمی‌شود. زمان منبع، هویت و کامل‌بودن داده‌ها مستقل تأیید نشده‌اند.`, ...(agahAnalysisPayload.truncated ? ["برای رعایت محدودیت حافظه مدل آفلاین، بخشی از متن/جدول‌ها در payload تحلیل کوتاه شده است."] : [])] : []),
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
         ...(tsetmcEvidence ? tsetmcEvidence.notes : ["شواهد جزئی TSETMC هنوز از گوشی دریافت نشده‌اند."]),
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
@@ -2182,7 +2179,7 @@ export default function App() {
             onAnalyze={(question, pages) => { void handleAskOfflineAssistant(question, pages); }}
             canAnalyze={Boolean(offlineModelStatus?.loaded) && !assistantBusy}
             analysisBusy={assistantBusy}
-            analysisResult={assistantAnswer}
+            analysisResult={assistantAnswer || offlineModelError}
             onClear={() => { setAgahPageSnapshots([]); setAssistantAnswer(""); }}
           />
         ) : activeTab === "radar" ? (
