@@ -1,0 +1,49 @@
+import {
+  buildAgahShortReport,
+  prepareAgahPagesForAnalysis,
+  serializeAgahRawData,
+  upsertAgahSnapshot,
+  type AgahPageSnapshot,
+} from "./agah-data";
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+const page = (url: string, title: string, capturedAt = "2026-12-23T10:00:00.000Z"): AgahPageSnapshot => ({
+  title, url, capturedAt, text: "اطلاعات قابل مشاهده", tables: [["نماد", "ارزش"], ["فولاد", "100"]],
+});
+
+const first = page("https://online.agah.com/portfolio", "پرتفوی");
+const second = page("https://online.agah.com/watchlist", "دیدبان");
+const one = upsertAgahSnapshot([], first);
+assert(one.length === 1, "first capture should append");
+const two = upsertAgahSnapshot(one, second);
+assert(two.length === 2, "second URL should append");
+const refreshed = upsertAgahSnapshot(two, page("https://online.agah.com/portfolio#top", "پرتفوی تازه"));
+assert(refreshed.length === 2, "same URL with hash should update, not duplicate");
+assert(refreshed[0].title === "پرتفوی تازه", "same URL should replace existing snapshot");
+
+const report = buildAgahShortReport(refreshed);
+assert(report.includes("صفحات ثبت‌شده: 2"), "short report should show page coverage");
+assert(report.includes("اسکن خودکار کل حساب انجام نشده"), "short report must disclose incomplete coverage");
+
+const raw = JSON.parse(serializeAgahRawData(refreshed)) as { pageCount: number; completeAccountScan: boolean; snapshots: unknown[] };
+assert(raw.pageCount === 2 && raw.snapshots.length === 2, "raw report should include all pages");
+assert(raw.completeAccountScan === false, "raw report must not claim full account scan");
+
+const many = Array.from({ length: 35 }, (_, i) => page(`https://online.agah.com/p/${i}`, `صفحه ${i}`));
+assert(upsertAgahSnapshot([], many[0]).length === 1, "sanity check");
+let capped: AgahPageSnapshot[] = [];
+for (const item of many) capped = upsertAgahSnapshot(capped, item);
+assert(capped.length === 30, "collection should be capped at 30 pages");
+console.log("Agah data tests passed");
+
+const analysis = prepareAgahPagesForAnalysis(Array.from({ length: 10 }, (_, i) => ({
+  ...page(`https://online.agah.com/analysis/${i}`, `تحلیل ${i}`),
+  text: "متن".repeat(2000),
+  tables: Array.from({ length: 4 }, () => Array.from({ length: 10 }, () => "سلول".repeat(100))),
+})));
+assert(analysis.totalPages === 10 && analysis.includedPages === 10, "analysis payload should retain metadata for every page");
+assert(analysis.truncated, "analysis payload must disclose content truncation");
+assert(analysis.pages.every((item) => item.visibleText.length <= 360), "analysis page text should be bounded by the shared budget");

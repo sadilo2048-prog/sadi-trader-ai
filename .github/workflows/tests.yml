@@ -36,7 +36,7 @@ jobs:
       - run: npx tsc --noEmit
       - name: Test market, data integrity, watchlist, AI context, trade analysis and alert policy
         run: |
-          npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-market-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts version-report.ts version-report.test.ts market-radar.ts market-radar.test.ts watchlist-insights.ts watchlist-insights.test.ts ai-context.ts ai-context.test.ts trade-analysis.ts trade-analysis.test.ts market-regime.ts market-regime.test.ts market-features.ts market-features.test.ts position-management.ts position-management.test.ts ai-assistant-prompt.ts ai-assistant-prompt.test.ts macro-risk.ts macro-risk.test.ts codal-client.ts codal-client.test.ts tsetmc-client.ts tsetmc-client.test.ts alert-policy.ts alert-policy.test.ts
+          npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-market-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts version-report.ts version-report.test.ts market-radar.ts market-radar.test.ts watchlist-insights.ts watchlist-insights.test.ts ai-context.ts ai-context.test.ts trade-analysis.ts trade-analysis.test.ts market-regime.ts market-regime.test.ts market-features.ts market-features.test.ts position-management.ts position-management.test.ts ai-assistant-prompt.ts ai-assistant-prompt.test.ts agah-data.ts agah-data.test.ts macro-risk.ts macro-risk.test.ts codal-client.ts codal-client.test.ts tsetmc-client.ts tsetmc-client.test.ts alert-policy.ts alert-policy.test.ts
           node /tmp/sadi-market-tests/marketwatch.test.js
           node /tmp/sadi-market-tests/data-integrity.test.js
           node /tmp/sadi-market-tests/watchlist.test.js
@@ -51,6 +51,7 @@ jobs:
           node /tmp/sadi-market-tests/market-features.test.js
           node /tmp/sadi-market-tests/position-management.test.js
           node /tmp/sadi-market-tests/ai-assistant-prompt.test.js
+          node /tmp/sadi-market-tests/agah-data.test.js
           node /tmp/sadi-market-tests/macro-risk.test.js
           node /tmp/sadi-market-tests/codal-client.test.js
           node /tmp/sadi-market-tests/tsetmc-client.test.js

@@ -1,5 +1,5 @@
 name: Build Android APK
-run-name: Build SADI TRADER AI 0.6.0 APK
+run-name: Build SADI TRADER AI 0.7.0 APK
 
 on:
   workflow_dispatch:
@@ -8,10 +8,13 @@ on:
       - "prototype/**"
     paths:
       - "mobile/app.json"
+      - "mobile/release-notes.json"
       - "mobile/package.json"
       - "mobile/offline-model.ts"
       - "mobile/App.tsx"
       - "mobile/AgahBrowser.tsx"
+      - "mobile/agah-data.ts"
+      - "mobile/agah-data.test.ts"
       - "mobile/codal-client.ts"
       - "mobile/tsetmc-client.ts"
       - "mobile/macro-risk.ts"
@@ -51,7 +54,7 @@ jobs:
         working-directory: mobile
         run: |
           npx tsc --noEmit
-          npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-mobile-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts version-report.ts version-report.test.ts market-radar.ts market-radar.test.ts trade-analysis.ts trade-analysis.test.ts market-regime.ts market-regime.test.ts market-features.ts market-features.test.ts position-management.ts position-management.test.ts ai-assistant-prompt.ts ai-assistant-prompt.test.ts macro-risk.ts macro-risk.test.ts codal-client.ts codal-client.test.ts tsetmc-client.ts tsetmc-client.test.ts alert-policy.ts alert-policy.test.ts
+          npx tsc --target ES2020 --module commonjs --strict --skipLibCheck --outDir /tmp/sadi-mobile-tests marketwatch.ts marketwatch.test.ts data-integrity.ts data-integrity.test.ts watchlist.ts watchlist.test.ts symbol-detail.ts symbol-detail.test.ts version-report.ts version-report.test.ts market-radar.ts market-radar.test.ts trade-analysis.ts trade-analysis.test.ts market-regime.ts market-regime.test.ts market-features.ts market-features.test.ts position-management.ts position-management.test.ts ai-assistant-prompt.ts ai-assistant-prompt.test.ts agah-data.ts agah-data.test.ts macro-risk.ts macro-risk.test.ts codal-client.ts codal-client.test.ts tsetmc-client.ts tsetmc-client.test.ts alert-policy.ts alert-policy.test.ts
           node /tmp/sadi-mobile-tests/marketwatch.test.js
           node /tmp/sadi-mobile-tests/data-integrity.test.js
           node /tmp/sadi-mobile-tests/watchlist.test.js
@@ -61,6 +64,7 @@ jobs:
           node /tmp/sadi-mobile-tests/trade-analysis.test.js
           node /tmp/sadi-mobile-tests/alert-policy.test.js
           node /tmp/sadi-mobile-tests/ai-assistant-prompt.test.js
+          node /tmp/sadi-mobile-tests/agah-data.test.js
           node /tmp/sadi-mobile-tests/position-management.test.js
           node /tmp/sadi-mobile-tests/market-features.test.js
           node /tmp/sadi-mobile-tests/macro-risk.test.js
