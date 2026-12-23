@@ -14,6 +14,7 @@ type Props = {
   onPageRead: (snapshot: AgahPageSnapshot) => void;
   onAnalyze: (question: string) => void;
   canAnalyze: boolean;
+  analysisResult: string;
 };
 
 const START_URL = "https://online.agah.com";
@@ -31,7 +32,7 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze }: Props) {
+export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysisResult }: Props) {
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
   const [busy, setBusy] = useState(true);
@@ -154,6 +155,7 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze }: Props
           <TouchableOpacity disabled={!canAnalyze || !question.trim()} onPress={() => onAnalyze(question.trim())} style={[styles.analyzeButton, (!canAnalyze || !question.trim()) && styles.disabled]}>
             <Text style={styles.analyzeText}>{canAnalyze ? "تحلیل با مدل هوش مصنوعی آفلاین" : "برای تحلیل، ابتدا مدل را در بخش رادار بارگذاری کن"}</Text>
           </TouchableOpacity>
+          {analysisResult ? <Text style={styles.result}>{analysisResult}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -176,6 +178,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#51452b", borderRadius: 14, padding: 13, gap: 9 },
   cardTitle: { color: "#eee7d5", fontWeight: "800", textAlign: "right" },
   preview: { color: "#d0c9b8", fontSize: 11, lineHeight: 18, textAlign: "right", maxHeight: 160 },
+  result: { color: "#eee7d5", fontSize: 12, lineHeight: 22, textAlign: "right", backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 12 },
   input: { minHeight: 70, color: "#f0eadb", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 10, textAlign: "right", textAlignVertical: "top" },
   analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
   analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
