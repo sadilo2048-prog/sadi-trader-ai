@@ -16,6 +16,8 @@ export type MacroRiskContext = {
   commodityShock: boolean | null;
   equityRiskPulsePct: number | null;
   vixLevel: number | null;
+  us10yYieldPct: number | null;
+  us10yChangeBps: number | null;
   observationsUsed: string[];
   missingEvidence: string[];
   reasons: string[];
@@ -50,7 +52,10 @@ export function assessMacroRiskContext(
     return {
       status: "unknown", riskState: "unknown", riskBudgetMultiplier: null,
       currencyStress: null, commodityShock: null, equityRiskPulsePct: null,
-      vixLevel: vix?.value ?? null, observationsUsed: [...latest.keys()],
+      vixLevel: vix?.value ?? null,
+      us10yYieldPct: latest.get("US10Y")?.value ?? null,
+      us10yChangeBps: latest.get("US10Y")?.changeBps ?? null,
+      observationsUsed: [...latest.keys()],
       missingEvidence: missing,
       reasons: ["لایه ریسک جهانی به علت کمبود یا کهنگی داده، خنثی/نامعلوم باقی می‌ماند و در تصمیم محلی دخالت نمی‌کند."],
     };
@@ -65,14 +70,19 @@ export function assessMacroRiskContext(
   const brent = latest.get("BRENT");
   const gold = latest.get("GOLD");
   const currencyStress = fx?.changePct === null || fx === undefined ? null : fx.changePct >= 2;
-  const commodityShock = [brent?.changePct, gold?.changePct].some((value) =>
-    value !== null && value !== undefined && Math.abs(value) >= 5,
+  const commodityChanges = [brent?.changePct, gold?.changePct].filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value),
   );
+  const commodityShock = commodityChanges.length
+    ? commodityChanges.some((value) => Math.abs(value) >= 5)
+    : null;
   return {
     status: "ready", riskState,
     riskBudgetMultiplier: riskOff ? 0.5 : riskOn ? 1 : 0.8,
     currencyStress, commodityShock,
     equityRiskPulsePct, vixLevel: vix!.value,
+    us10yYieldPct: latest.get("US10Y")?.value ?? null,
+    us10yChangeBps: latest.get("US10Y")?.changeBps ?? null,
     observationsUsed: [...latest.keys()], missingEvidence: [],
     reasons: [
       `میانگین تغییر S&P 500 و Nasdaq 100: ${equityRiskPulsePct.toFixed(2)}٪`,
