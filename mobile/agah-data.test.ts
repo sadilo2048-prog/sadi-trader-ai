@@ -1,5 +1,6 @@
 import {
   buildAgahShortReport,
+  prepareAgahPagesForAnalysis,
   serializeAgahRawData,
   upsertAgahSnapshot,
   type AgahPageSnapshot,
@@ -37,3 +38,12 @@ let capped: AgahPageSnapshot[] = [];
 for (const item of many) capped = upsertAgahSnapshot(capped, item);
 assert(capped.length === 30, "collection should be capped at 30 pages");
 console.log("Agah data tests passed");
+
+const analysis = prepareAgahPagesForAnalysis(Array.from({ length: 10 }, (_, i) => ({
+  ...page(`https://online.agah.com/analysis/${i}`, `تحلیل ${i}`),
+  text: "متن".repeat(2000),
+  tables: Array.from({ length: 4 }, () => Array.from({ length: 10 }, () => "سلول".repeat(100))),
+})));
+assert(analysis.totalPages === 10 && analysis.includedPages === 8, "analysis payload should be bounded to eight pages");
+assert(analysis.truncated, "analysis payload must disclose truncation");
+assert(analysis.pages.every((item) => item.visibleText.length <= 600), "analysis page text should be bounded");
