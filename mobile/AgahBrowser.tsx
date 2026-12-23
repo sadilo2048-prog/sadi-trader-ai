@@ -15,6 +15,7 @@ type Props = {
   onAnalyze: (question: string) => void;
   canAnalyze: boolean;
   analysisResult: string;
+  onClear: () => void;
 };
 
 const START_URL = "https://online.agah.com";
@@ -32,7 +33,7 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysisResult }: Props) {
+export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysisResult, onClear }: Props) {
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
   const [busy, setBusy] = useState(true);
@@ -155,6 +156,9 @@ export default function AgahBrowser({ onPageRead, onAnalyze, canAnalyze, analysi
           <TouchableOpacity disabled={!canAnalyze || !question.trim()} onPress={() => onAnalyze(question.trim())} style={[styles.analyzeButton, (!canAnalyze || !question.trim()) && styles.disabled]}>
             <Text style={styles.analyzeText}>{canAnalyze ? "تحلیل با مدل هوش مصنوعی آفلاین" : "برای تحلیل، ابتدا مدل را در بخش رادار بارگذاری کن"}</Text>
           </TouchableOpacity>
+          <TouchableOpacity onPress={() => { setSnapshot(null); onClear(); setStatus("داده خوانده‌شده از حافظه موقت برنامه پاک شد."); }} style={styles.clearButton}>
+            <Text style={styles.clearText}>پاک‌کردن داده خوانده‌شده</Text>
+          </TouchableOpacity>
           {analysisResult ? <Text style={styles.result}>{analysisResult}</Text> : null}
         </View>
       ) : null}
@@ -182,5 +186,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 70, color: "#f0eadb", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 10, textAlign: "right", textAlignVertical: "top" },
   analyzeButton: { backgroundColor: "#d4af37", borderRadius: 10, padding: 13, alignItems: "center" },
   analyzeText: { color: "#111", fontSize: 12, fontWeight: "800", textAlign: "center" },
+  clearButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 10, padding: 10, alignItems: "center" },
+  clearText: { color: "#e28b79", fontSize: 11, fontWeight: "700" },
   disabled: { opacity: 0.45 },
 });
