@@ -8,6 +8,7 @@ on:
       - "prototype/**"
     paths:
       - "mobile/app.json"
+      - "mobile/release-notes.json"
       - "mobile/package.json"
       - "mobile/offline-model.ts"
       - "mobile/App.tsx"
