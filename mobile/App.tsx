@@ -10,6 +10,7 @@ import { configureMarketNotificationChannels } from "./market-notifications";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
+import { tsetmcClient, type TsetmcEvidence } from "./tsetmc-client";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -1086,6 +1087,10 @@ export default function App() {
   const [codalLetterDetail, setCodalLetterDetail] = useState<CodalLetterDetail | null>(null);
   const [codalBusy, setCodalBusy] = useState(false);
   const [codalError, setCodalError] = useState("");
+  const [tsetmcInsCode, setTsetmcInsCode] = useState("");
+  const [tsetmcEvidence, setTsetmcEvidence] = useState<TsetmcEvidence | null>(null);
+  const [tsetmcBusy, setTsetmcBusy] = useState(false);
+  const [tsetmcError, setTsetmcError] = useState("");
   const [watchlistRefreshError, setWatchlistRefreshError] = useState("");
   const [marketSnapshotReceivedAt, setMarketSnapshotReceivedAt] = useState("");
   const [lagMonitoring, setLagMonitoring] = useState(false);
@@ -1162,6 +1167,28 @@ export default function App() {
     }
   };
 
+  const handleTsetmcFetch = async () => {
+    if (tsetmcBusy) return;
+    const inferredCode = marketRows.find((row) => row.symbol === watchlist[0])?.instrumentCode ?? "";
+    const code = tsetmcInsCode.trim() || inferredCode;
+    if (!code) {
+      setTsetmcError("کد عددی ابزار TSETMC را وارد کنید؛ کد نماد از داده رادار نیز در صورت وجود استفاده می‌شود.");
+      return;
+    }
+    setTsetmcBusy(true);
+    setTsetmcError("");
+    try {
+      const evidence = await tsetmcClient.fetchEvidence(code, 120);
+      setTsetmcEvidence(evidence);
+      if (evidence.status === "blocked") setTsetmcError("هویت ابزار با پاسخ منبع تطبیق ندارد؛ این داده برای تحلیل مسدود شد.");
+      else if (evidence.status !== "ready") setTsetmcError("بخشی از شواهد TSETMC در دسترس نیست؛ نتیجه فقط برای بررسی خام است.");
+    } catch (error) {
+      setTsetmcError(error instanceof Error ? error.message : "دریافت داده TSETMC ناموفق بود.");
+    } finally {
+      setTsetmcBusy(false);
+    }
+  };
+
   const handleCodalSearch = async () => {
     const symbol = codalSymbolInput.trim() || watchlist[0] || "";
     if (!symbol || codalBusy) return;
@@ -1204,21 +1231,40 @@ export default function App() {
     const evidence: AssistantEvidence = {
       generatedAt: new Date().toISOString(),
       marketDataStatus: marketRows.length > 0 ? "partial" : "unavailable",
-      sourceObservations: results.map((item) => ({
-        source: item.source,
-        receivedAt: item.received_at ?? null,
-        sourceTimestamp: item.source_timestamp ?? null,
-        identityVerified: false,
-        status: item.status,
-      })),
+      sourceObservations: [
+        ...results.map((item) => ({
+          source: item.source,
+          receivedAt: item.received_at ?? null,
+          sourceTimestamp: item.source_timestamp ?? null,
+          identityVerified: false,
+          status: item.status,
+        })),
+        ...(tsetmcEvidence ? [{
+          source: "TSETMC public CDN",
+          receivedAt: tsetmcEvidence.receivedAt,
+          sourceTimestamp: tsetmcEvidence.quote.sourceTimestampCandidate,
+          identityVerified: tsetmcEvidence.quote.identityStatus === "matched",
+          status: tsetmcEvidence.status,
+        }] : []),
+      ],
       marketRegime: { regime: "unknown", riskPosture: "defensive", allowNewCandidates: false },
-      marketFeatures: marketRows.filter((row) => watchlist.includes(row.symbol)).slice(0, 20).map((row) => ({
-        symbol: row.symbol, last: row.last, close: row.close, yesterday: row.yesterday,
-        volume: row.volume, turnover: row.turnover, tradeCount: row.tradeCount,
-        sourceTimestampCandidate: row.sourceTimestampCandidate,
-        sourceTimestampStatus: row.sourceTimestampStatus,
-        instrumentCode: row.instrumentCode,
-      })),
+      marketFeatures: [
+        ...marketRows.filter((row) => watchlist.includes(row.symbol)).slice(0, 20).map((row) => ({
+          symbol: row.symbol, last: row.last, close: row.close, yesterday: row.yesterday,
+          volume: row.volume, turnover: row.turnover, tradeCount: row.tradeCount,
+          sourceTimestampCandidate: row.sourceTimestampCandidate,
+          sourceTimestampStatus: row.sourceTimestampStatus,
+          instrumentCode: row.instrumentCode,
+        })),
+        ...(tsetmcEvidence ? [{
+          tsetmcQuote: tsetmcEvidence.quote,
+          orderBook: tsetmcEvidence.orderBook,
+          history: tsetmcEvidence.history.candles.slice(-60),
+          clientType: tsetmcEvidence.clientType,
+          adjustedHistoryVerified: tsetmcEvidence.history.adjustedHistoryVerified,
+          notes: tsetmcEvidence.notes,
+        }] : []),
+      ],
       buyAnalyses: [],
       positionReviews: [],
       codalReports: codalLetterDetail ? [{
@@ -1238,6 +1284,7 @@ export default function App() {
       }] : [],
       limitations: [
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
+        ...(tsetmcEvidence ? tsetmcEvidence.notes : ["شواهد جزئی TSETMC هنوز از گوشی دریافت نشده‌اند."]),
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
         "رژیم شاخص بازار، دفتر سفارش معتبر و داده جریان نقدینگی هنوز کامل نیستند.",
         "اطلاعات کدال فقط در صورت اتصال مستقیم موفق گوشی به دامنه‌های کدال در دسترس است؛ نبود دسترسی به معنی نبود اطلاعیه نیست.",
@@ -2007,6 +2054,34 @@ export default function App() {
                 <Text style={styles.buttonText}>{assistantBusy ? "در حال تحلیل..." : "پرسش آفلاین"}</Text>
               </TouchableOpacity>
               {assistantAnswer ? <Text style={styles.noticeText}>{assistantAnswer}</Text> : null}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>داده مستقیم TSETMC</Text>
+              <Text style={styles.detail}>قیمت، بهترین سفارش‌های خرید/فروش، تاریخچه روزانه و حجم خرید/فروش حقیقی و حقوقی</Text>
+              <TextInput
+                value={tsetmcInsCode}
+                onChangeText={setTsetmcInsCode}
+                placeholder={marketRows.find((row) => row.symbol === watchlist[0])?.instrumentCode ? `کد ابزار واچ‌لیست: ${marketRows.find((row) => row.symbol === watchlist[0])?.instrumentCode}` : "کد عددی ابزار TSETMC"}
+                placeholderTextColor="#77736a"
+                style={styles.watchlistInput}
+                keyboardType="number-pad"
+              />
+              <TouchableOpacity accessibilityRole="button" onPress={handleTsetmcFetch} disabled={tsetmcBusy} style={[styles.button, tsetmcBusy && styles.buttonDisabled]}>
+                <Text style={styles.buttonText}>{tsetmcBusy ? "در حال دریافت چهار مجموعه داده..." : "دریافت شواهد TSETMC"}</Text>
+              </TouchableOpacity>
+              {tsetmcEvidence ? (
+                <View style={styles.notice}>
+                  <Text style={styles.noticeTitle}>{tsetmcEvidence.quote.symbol || "نماد نامشخص"} · {tsetmcEvidence.status === "ready" ? "شواهد اولیه دریافت شد" : tsetmcEvidence.status === "blocked" ? "هویت نامعتبر" : "داده ناقص"}</Text>
+                  <Text style={styles.noticeText}>آخرین قیمت: {tsetmcEvidence.quote.last?.toLocaleString("fa-IR") ?? "ناموجود"} · قیمت پایانی: {tsetmcEvidence.quote.close?.toLocaleString("fa-IR") ?? "ناموجود"}</Text>
+                  <Text style={styles.noticeText}>بهترین خرید: {tsetmcEvidence.orderBook.bestBid?.toLocaleString("fa-IR") ?? "—"} · بهترین فروش: {tsetmcEvidence.orderBook.bestAsk?.toLocaleString("fa-IR") ?? "—"}</Text>
+                  <Text style={styles.noticeText}>عمق خرید: {tsetmcEvidence.orderBook.bidDepth?.toLocaleString("fa-IR") ?? "—"} · عمق فروش: {tsetmcEvidence.orderBook.askDepth?.toLocaleString("fa-IR") ?? "—"}</Text>
+                  <Text style={styles.noticeText}>کندل روزانه: {tsetmcEvidence.history.candles.length} · خالص حجم حقیقی: {tsetmcEvidence.clientType.individualNetVolume?.toLocaleString("fa-IR") ?? "ناموجود"}</Text>
+                  <Text style={styles.watchlistMeta}>زمان منبع: {tsetmcEvidence.quote.sourceTimestampCandidate ?? "ناموجود"} · {tsetmcEvidence.quote.sourceTimestampStatus} · تاریخچه تعدیل‌شده نیست.</Text>
+                </View>
+              ) : null}
+              {tsetmcError ? <Text style={styles.error}>{tsetmcError}</Text> : null}
+              <Text style={styles.warningText}>دریافت مستقیم از CDN عمومی است؛ زمان منبع هنوز تأیید نشده و خروجی خام به‌تنهایی سیگنال خرید یا فروش نیست.</Text>
             </View>
 
             <View style={styles.card}>
