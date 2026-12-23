@@ -10,8 +10,8 @@
         "expo-notifications",
         {
           "sounds": [
-            "./assets/sounds/buy-alert.wav",
-            "./assets/sounds/sell-alert.wav"
+            "./assets/sounds/buy_alert.wav",
+            "./assets/sounds/sell_alert.wav"
           ]
         }
       ],

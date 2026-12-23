@@ -4,8 +4,8 @@ import { alertSoundFor, type MarketAlert } from "./alert-policy";
 
 const BUY_CHANNEL = "market-buy-v1";
 const SELL_CHANNEL = "market-sell-v1";
-const BUY_SOUND = "buy-alert.wav";
-const SELL_SOUND = "sell-alert.wav";
+const BUY_SOUND = "buy_alert.wav";
+const SELL_SOUND = "sell_alert.wav";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
