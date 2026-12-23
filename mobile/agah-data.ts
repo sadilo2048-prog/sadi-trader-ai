@@ -103,19 +103,21 @@ export function prepareAgahPagesForAnalysis(pages: AgahPageSnapshot[]): {
     const visibleText = page.text.slice(0, textBudget);
     remaining -= visibleText.length;
     const visibleTables: string[][] = [];
+    let tableContentTruncated = false;
     for (const table of page.tables.slice(0, 4)) {
       if (remaining <= 0) break;
       const visibleRows: string[] = [];
       for (const cell of table.slice(0, 12)) {
         if (remaining <= 0) break;
         const value = String(cell).slice(0, Math.min(100, remaining));
+        if (value.length < String(cell).length) tableContentTruncated = true;
         visibleRows.push(value);
         remaining -= value.length;
       }
       if (visibleRows.length) visibleTables.push(visibleRows);
     }
     const includedTableCells = visibleTables.reduce((sum, table) => sum + table.length, 0);
-    const pageTruncated = visibleText.length < page.text.length ||
+    const pageTruncated = visibleText.length < page.text.length || tableContentTruncated ||
       visibleTables.length < page.tables.length ||
       includedTableCells < page.tables.reduce((sum, table) => sum + table.length, 0);
     truncated = truncated || pageTruncated;
