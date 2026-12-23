@@ -59,6 +59,21 @@ const SymbolAttentionRow = React.memo(function SymbolAttentionRow({ item, onSele
 
 type AppTab = "dashboard" | "radar" | "watchlist" | "symbols" | "diagnostics" | "version";
 
+type AiPerformanceEvent = {
+  id: string;
+  at: string;
+  type: "model_load" | "inference" | "warning";
+  status: "started" | "success" | "error" | "timeout";
+  durationMs?: number;
+  firstTokenMs?: number;
+  tokenCount?: number;
+  tokensPerSecond?: number;
+  questionLength?: number;
+  error?: string;
+};
+
+const AI_PERFORMANCE_STORAGE_KEY = "sadi.trader.ai.performance.v1";
+
 const TabNavigation = React.memo(function TabNavigation(props: {
   activeTab: AppTab;
   onSelect: (tab: AppTab) => void;
@@ -1082,6 +1097,8 @@ export default function App() {
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantAnswer, setAssistantAnswer] = useState("");
   const [assistantBusy, setAssistantBusy] = useState(false);
+  const [aiPerformanceEvents, setAiPerformanceEvents] = useState<AiPerformanceEvent[]>([]);
+  const [aiPerformanceStatus, setAiPerformanceStatus] = useState("گزارشی ثبت نشده است.");
   const [codalSymbolInput, setCodalSymbolInput] = useState("");
   const [codalSearchResult, setCodalSearchResult] = useState<CodalSearchResult | null>(null);
   const [codalLetterDetail, setCodalLetterDetail] = useState<CodalLetterDetail | null>(null);
@@ -1105,6 +1122,49 @@ export default function App() {
   const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null; layoutAt: number | null } | null>(null);
   const activeTabRef = useRef<AppTab>(activeTab);
   activeTabRef.current = activeTab;
+
+  const recordAiPerformanceEvent = useCallback((event: Omit<AiPerformanceEvent, "id" | "at">) => {
+    const entry: AiPerformanceEvent = {
+      ...event,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      at: new Date().toISOString(),
+    };
+    setAiPerformanceEvents((previous) => {
+      const next = [entry, ...previous].slice(0, 40);
+      void AsyncStorage.setItem(AI_PERFORMANCE_STORAGE_KEY, JSON.stringify(next))
+        .then(() => setAiPerformanceStatus("گزارش عملکرد در حافظه گوشی ذخیره شد."))
+        .catch(() => setAiPerformanceStatus("ذخیره گزارش ناموفق بود؛ گزارش فعلی همچنان قابل کپی است."));
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(AI_PERFORMANCE_STORAGE_KEY).then((raw) => {
+      if (!mounted || !raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) setAiPerformanceEvents(parsed.slice(0, 40));
+    }).catch(() => {
+      if (mounted) setAiPerformanceStatus("خواندن گزارش‌های قبلی ناموفق بود.");
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  const copyAiPerformanceReport = async () => {
+    const report = {
+      app: "SADI TRADER AI",
+      appVersion: APP_VERSION,
+      platform: Platform.OS,
+      platformVersion: String(Platform.Version),
+      model: OFFLINE_MODEL.filename,
+      capturedAt: new Date().toISOString(),
+      eventCount: aiPerformanceEvents.length,
+      events: aiPerformanceEvents,
+      privacy: "متن سؤال و پاسخ کاربر در این گزارش ذخیره نمی‌شود.",
+    };
+    await Clipboard.setStringAsync(JSON.stringify(report, null, 2));
+    setAiPerformanceStatus("گزارش کامل کپی شد؛ آن را برای بررسی ارسال کنید.");
+  };
 
   const refreshOfflineModelStatus = useCallback(async () => {
     try {
@@ -1142,13 +1202,18 @@ export default function App() {
 
   const handleLoadOfflineModel = async () => {
     if (offlineModelBusy) return;
+    const startedAt = Date.now();
+    recordAiPerformanceEvent({ type: "model_load", status: "started" });
     setOfflineModelBusy(true);
     setOfflineModelError("");
     try {
       await loadOfflineModel();
+      recordAiPerformanceEvent({ type: "model_load", status: "success", durationMs: Date.now() - startedAt });
       await refreshOfflineModelStatus();
     } catch (error) {
-      setOfflineModelError(error instanceof Error ? error.message : "بارگذاری مدل ناموفق بود.");
+      const message = error instanceof Error ? error.message : "بارگذاری مدل ناموفق بود.";
+      recordAiPerformanceEvent({ type: "model_load", status: "error", durationMs: Date.now() - startedAt, error: message.slice(0, 500) });
+      setOfflineModelError(message);
     } finally {
       setOfflineModelBusy(false);
     }
@@ -1291,12 +1356,47 @@ export default function App() {
         "این پاسخ توضیحی است و اجازه تولید سیگنال خرید/فروش یا اجرای سفارش ندارد.",
       ],
     };
+    const startedAt = Date.now();
+    let firstTokenAt: number | null = null;
+    let tokenCount = 0;
+    recordAiPerformanceEvent({ type: "inference", status: "started", questionLength: assistantQuestion.trim().length });
+    const slowRequestTimer = setTimeout(() => {
+      recordAiPerformanceEvent({
+        type: "warning",
+        status: "timeout",
+        durationMs: Date.now() - startedAt,
+        error: "درخواست بیش از ۹۰ ثانیه باز مانده است؛ این هشدار درخواست را متوقف نمی‌کند.",
+      });
+    }, 90_000);
     try {
-      const answer = await askOfflineAssistant(assistantQuestion, evidence);
+      const answer = await askOfflineAssistant(assistantQuestion, evidence, () => {
+        tokenCount += 1;
+        if (firstTokenAt === null) firstTokenAt = Date.now();
+      });
+      const durationMs = Date.now() - startedAt;
+      const firstTokenMs = firstTokenAt === null ? undefined : firstTokenAt - startedAt;
+      recordAiPerformanceEvent({
+        type: "inference",
+        status: "success",
+        durationMs,
+        firstTokenMs,
+        tokenCount,
+        tokensPerSecond: durationMs > 0 ? Number((tokenCount / (durationMs / 1000)).toFixed(2)) : 0,
+      });
       setAssistantAnswer(answer || "مدل پاسخی تولید نکرد.");
     } catch (error) {
-      setOfflineModelError(error instanceof Error ? error.message : "پاسخ‌گویی آفلاین ناموفق بود.");
+      const message = error instanceof Error ? error.message : "پاسخ‌گویی آفلاین ناموفق بود.";
+      recordAiPerformanceEvent({
+        type: "inference",
+        status: "error",
+        durationMs: Date.now() - startedAt,
+        firstTokenMs: firstTokenAt === null ? undefined : firstTokenAt - startedAt,
+        tokenCount,
+        error: message.slice(0, 500),
+      });
+      setOfflineModelError(message);
     } finally {
+      clearTimeout(slowRequestTimer);
       setAssistantBusy(false);
     }
   };
@@ -2054,6 +2154,22 @@ export default function App() {
                 <Text style={styles.buttonText}>{assistantBusy ? "در حال تحلیل..." : "پرسش آفلاین"}</Text>
               </TouchableOpacity>
               {assistantAnswer ? <Text style={styles.noticeText}>{assistantAnswer}</Text> : null}
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>گزارش‌گر عملکرد رادار AI</Text>
+              <Text style={styles.detail}>ثبت زمان بارگذاری مدل، زمان اولین توکن، مدت پاسخ‌گویی، تعداد و سرعت توکن‌ها و خطاهای موتور. متن سؤال و پاسخ ذخیره نمی‌شود.</Text>
+              <Text style={styles.radarEvidenceState}>رویدادهای ذخیره‌شده: {aiPerformanceEvents.length}</Text>
+              {aiPerformanceEvents.slice(0, 4).map((event) => (
+                <View key={event.id} style={styles.radarEvidenceRow}>
+                  <Text style={styles.detail}>{event.error ?? (event.durationMs !== undefined ? `${event.durationMs} ms` : event.status)}</Text>
+                  <Text style={styles.radarEvidenceState}>{event.type === "model_load" ? "بارگذاری مدل" : event.type === "inference" ? "پاسخ‌گویی AI" : "هشدار عملکرد"} · {event.status}</Text>
+                </View>
+              ))}
+              <Text style={styles.watchlistMeta}>{aiPerformanceStatus}</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={copyAiPerformanceReport} style={styles.copyButton}>
+                <Text style={styles.copyButtonText}>کپی گزارش کامل عملکرد (JSON)</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.card}>
