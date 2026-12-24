@@ -35,7 +35,8 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {\n  const { height: windowHeight } = useWindowDimensions();
+export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
+  const { height: windowHeight } = useWindowDimensions();
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
   const [busy, setBusy] = useState(true);
