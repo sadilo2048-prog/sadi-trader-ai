@@ -2169,7 +2169,7 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
-      <View style={styles.container}>
+      <View style={[styles.container, activeTab === "agah" && styles.agahContainer]}>
         <TabNavigation activeTab={activeTab} onSelect={handleTabSelect} onResetSelectedSymbol={setSelectedSymbol} />
 
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
@@ -3082,6 +3082,7 @@ const styles = StyleSheet.create({
   emptyText: { color: "#aaa69b", textAlign: "right", paddingVertical: 18 },
   safe: { flex: 1, backgroundColor: "#090909" },
   container: { flex: 1, paddingHorizontal: 22, paddingTop: 20, gap: 16 },
+  agahContainer: { paddingHorizontal: 8, paddingTop: 6, gap: 8 },
   pageContainer: { paddingTop: 2, paddingBottom: 34, gap: 16 },
   eyebrow: { color: "#b99b43", fontSize: 11, letterSpacing: 2, textAlign: "center" },
   title: { color: "#f0d47a", fontSize: 27, fontWeight: "800", textAlign: "center" },
