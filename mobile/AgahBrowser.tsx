@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useWindowDimensions } from "react-native";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
@@ -34,7 +35,7 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
+export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {\n  const { height: windowHeight } = useWindowDimensions();
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
   const [busy, setBusy] = useState(true);
@@ -281,7 +282,7 @@ const styles = StyleSheet.create({
   buttonText: { color: "#e5c76c", fontSize: 11, fontWeight: "700" },
   readButton: { backgroundColor: "#d4af37", borderRadius: 9, paddingVertical: 9, paddingHorizontal: 12 },
   readButtonText: { color: "#111", fontSize: 11, fontWeight: "800" },
-  browser: { height: 480, overflow: "hidden", borderWidth: 1, borderColor: "#66552b", borderRadius: 12, backgroundColor: "#fff" },
+  browser: { height: Math.max(440, Math.floor(windowHeight * 0.82)), overflow: "hidden", borderWidth: 1, borderColor: "#66552b", borderRadius: 12, backgroundColor: "#fff" },
   webView: { flex: 1 },
   loading: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center", gap: 8 },
   loadingHint: { color: "#c9c2ad", fontSize: 10, textAlign: "center", lineHeight: 16, paddingHorizontal: 18 },
