@@ -47,3 +47,12 @@ const analysis = prepareAgahPagesForAnalysis(Array.from({ length: 10 }, (_, i) =
 assert(analysis.totalPages === 10 && analysis.includedPages === 10, "analysis payload should retain metadata for every page");
 assert(analysis.truncated, "analysis payload must disclose content truncation");
 assert(analysis.pages.every((item) => item.visibleText.length <= 360), "analysis page text should be bounded by the shared budget");
+
+import { buildAgahExtractionScript } from "./agah-dom-extractor";
+const extractionScript = buildAgahExtractionScript(12000, 12, 30);
+assert(extractionScript.includes("[role='grid']"), "extractor should recognize accessible grids");
+assert(extractionScript.includes(".ag-row"), "extractor should recognize AG Grid rows");
+assert(extractionScript.includes(".MuiDataGrid-row"), "extractor should recognize Material UI grid rows");
+assert(extractionScript.includes("seenRows"), "extractor should deduplicate rows across nested containers");
+assert(extractionScript.includes("SADI_AGAH_VISIBLE_PAGE"), "extractor should preserve the mobile message contract");
+console.log("Agah DOM extraction tests passed");
