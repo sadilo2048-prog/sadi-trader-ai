@@ -3,6 +3,7 @@ import { useWindowDimensions } from "react-native";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
+import { buildAgahExtractionScript } from "./agah-dom-extractor";
 import {
   buildAgahShortReport,
   serializeAgahRawData,
@@ -72,34 +73,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
 
   const readVisiblePage = useCallback(() => {
     setStatus("در حال خواندن متن و جدول‌های قابل مشاهده صفحه...");
-    const script = `
-      (function () {
-        try {
-          const clean = (value) => String(value || "").replace(/\\s+/g, " ").trim();
-          const tables = Array.from(document.querySelectorAll("table"))
-            .slice(0, ${MAX_TABLES})
-            .map((table) => Array.from(table.querySelectorAll("tr"))
-              .slice(0, ${MAX_ROWS})
-              .map((row) => clean(row.innerText))
-              .filter(Boolean))
-            .filter((rows) => rows.length > 0);
-          const payload = {
-            type: "SADI_AGAH_VISIBLE_PAGE",
-            title: clean(document.title),
-            url: location.href,
-            text: clean(document.body ? document.body.innerText : "").slice(0, ${MAX_TEXT}),
-            tables: tables
-          };
-          window.ReactNativeWebView.postMessage(JSON.stringify(payload));
-        } catch (error) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({
-            type: "SADI_AGAH_READ_ERROR",
-            error: String(error && error.message || error).slice(0, 300)
-          }));
-        }
-      })();
-      true;
-    `;
+    const script = buildAgahExtractionScript(MAX_TEXT, MAX_TABLES, MAX_ROWS);
     webView.current?.injectJavaScript(script);
   }, []);
 
@@ -132,7 +106,8 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
       setPages(updatedPages);
       onPageRead(updatedPages);
       setCopyStatus("");
-      setStatus("صفحه ثبت شد. برای پوشش بخش‌های دیگر حساب، در مرورگر به صفحه بعد برو و دوباره «ثبت صفحه جاری» را بزن.");
+      const rowCount = tables.reduce((sum, table) => sum + table.length, 0);
+      setStatus(`صفحه ثبت شد: ${tables.length} جدول/شبکه و ${rowCount} ردیف شناسایی شد. برای پوشش بخش‌های دیگر حساب، به صفحه بعد برو و دوباره ثبت کن.`);
     } catch {
       setStatus("پاسخ صفحه قابل پردازش نبود؛ صفحه‌های قبلی حفظ شده‌اند. دوباره تلاش کن.");
     }
