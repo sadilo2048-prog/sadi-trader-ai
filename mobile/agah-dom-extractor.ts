@@ -9,17 +9,20 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
           return style.display !== "none" && style.visibility !== "hidden";
         };
         const tableSelector = [
-          "table", "[role='grid']", "[role='table']",
+          "table", "[role='grid']", "[role='table']", "[aria-rowcount]",
+          "[data-testid*='grid']", "[data-testid*='table']",
           ".ag-root", ".MuiDataGrid-root", ".ant-table",
           ".el-table", ".vxe-table", ".dx-datagrid", ".k-grid"
         ].join(",");
         const rowSelector = [
-          "tr", "[role='row']", ".ag-row", ".MuiDataGrid-row",
+          "tr", "[role='row']", "[aria-rowindex]", "[data-rowindex]",
+          ".ag-row", ".MuiDataGrid-row",
           ".el-table__row", ".vxe-body--row", ".dx-row", ".k-grid-content tr"
         ].join(",");
         const cellSelector = [
           "th", "td", "[role='columnheader']", "[role='gridcell']",
-          "[role='cell']", ".ag-cell", ".MuiDataGrid-cell",
+          "[role='cell']", "[aria-colindex]", "[data-colindex]", "[data-field]",
+          ".ag-cell", ".MuiDataGrid-cell",
           ".el-table__cell", ".vxe-cell", ".dx-cell"
         ].join(",");
         const tables = [];
