@@ -54,7 +54,7 @@ async function run() {
     fetcher: async () => response("{invalid"),
     now: fixedNow,
   });
-  assert(invalidJson.status === "unavailable" && invalidJson.error?.includes("JSON"), "invalid JSON must not be treated as an empty successful snapshot");
+  assert(invalidJson.status === "unavailable" && invalidJson.error?.includes("JSON") === true, "invalid JSON must not be treated as an empty successful snapshot");
 
   const empty = await fetchMarketSnapshot({
     fetcher: async () => response("{}"),
