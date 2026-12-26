@@ -1,5 +1,5 @@
 name: Build Android APK
-run-name: Build SADI TRADER AI 0.7.1 APK
+run-name: Build SADI TRADER AI 0.7.2 APK
 
 on:
   workflow_dispatch:
