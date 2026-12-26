@@ -66,7 +66,7 @@ async function run() {
   assert(empty.status === "unavailable" && empty.rows.length === 0, "unknown or empty payload envelopes must fail closed");
 
   const bodyReadFailure = await fetchMarketSnapshot({
-    fetcher: async () => ({ ok: true, status: 200, text: async () => { throw new Error("body read failed"); } } as Response),
+    fetcher: async () => ({ ok: true, status: 200, text: async () => { throw new Error("body read failed"); } } as unknown as Response),
     now: fixedNow,
   });
   assert(bodyReadFailure.status === "unavailable" && bodyReadFailure.httpStatus === 200, "HTTP status must be retained when response-body reading fails");
