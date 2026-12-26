@@ -22,8 +22,11 @@ async function run() {
     ],
   };
   const ready = await fetchMarketSnapshot({
-    fetcher: async (url) => {
+    fetcher: async (url, init) => {
       assert(url === TSETMC_MARKETWATCH_ENDPOINT, "must call the direct public TSETMC endpoint");
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.2", "request must identify the app consistently with the other TSETMC client");
+      assert(headers.Referer === "https://www.tsetmc.com/", "request must include the official TSETMC referer");
       return response(JSON.stringify(payload));
     },
     now: fixedNow,
@@ -61,6 +64,19 @@ async function run() {
     now: fixedNow,
   });
   assert(empty.status === "unavailable" && empty.rows.length === 0, "unknown or empty payload envelopes must fail closed");
+
+  const bodyReadFailure = await fetchMarketSnapshot({
+    fetcher: async () => ({ ok: true, status: 200, text: async () => { throw new Error("body read failed"); } } as Response),
+    now: fixedNow,
+  });
+  assert(bodyReadFailure.status === "unavailable" && bodyReadFailure.httpStatus === 200, "HTTP status must be retained when response-body reading fails");
+  assert(bodyReadFailure.error?.includes("body read failed") === true, "body transport failures must retain their diagnostic message");
+
+  const networkFailure = await fetchMarketSnapshot({
+    fetcher: async () => { throw new TypeError("Network request failed"); },
+    now: fixedNow,
+  });
+  assert(networkFailure.status === "unavailable" && networkFailure.httpStatus === null, "pre-response transport failures must remain distinguishable from HTTP failures");
 
   console.log("On-device market data pipeline tests passed");
 }
