@@ -1,25 +1,33 @@
-# Public Data Source Register — Initial Prototype
+# Public Data Source Register — On-device Prototype
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-26
 
-| Source | Intended use | Interface status | Important limitation |
+| Source | Intended use | Access model | Important limitation |
 |---|---|---|---|
-| TSE website gateway `webgw.tse.ir` | Market watch and instrument data | Public endpoint observed; endpoint is not documented as a stable public API | Must verify availability, response schema and timestamps in CI; no SLA assumed |
-| TSETMC CDN `cdn.tsetmc.com` | Indices, quotes, historical data and experimental full market watch | Community-documented endpoints; unofficial/undocumented | Can change, return empty or block requests; schema and timestamps require live validation |
-| Codal search | Issuer disclosures and financial reports | Public website search interface; no documented public API found | Rate limits/CAPTCHA may apply; implement conservatively in a later step |
-| Agah | Broker research and, separately, personal account context | No documented public account API verified | Do not collect credentials or use undocumented account sessions; public research data is not a portfolio connection |
+| TSETMC public CDN | Full MarketWatch, quotes, order book, daily history and client-type observations | Direct read-only requests from Android; no app API key | Community-observed/undocumented endpoints; schema, availability, timestamps and access conditions are not guaranteed |
+| TSE public gateway | Independent market-watch comparison and diagnostics | Direct read-only requests from Android | Public endpoint observed; not documented as a stable public API; may be unavailable outside Iran |
+| Codal | Issuer disclosures and financial reports | Public search and disclosure pages fetched directly by the app | Rate limits, access restrictions or CAPTCHA may apply; absence of a result is not proof of no disclosure |
+| Agah | User-guided capture of visible portfolio pages | Read-only browser capture after the user opens a page and taps the capture action | Not a public account API or full automatic account scan; no credential/OTP/cookie extraction |
 
-## Prototype endpoints
-- TSE gateway market watch: `https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa`
-- TSETMC selected Tehran indices: `https://cdn.tsetmc.com/api/Index/GetIndexB1LastAll/SelectedIndexes/1`
-- TSETMC experimental full market watch: `https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch` (query parameters in `mobile/App.tsx`; response key expected as `marketwatch`, not yet live-validated from the app network)
+## Runtime policy
 
-These are diagnostic endpoints, not yet approved production integrations. A successful HTTP response alone is not proof of freshness or completeness.
+- Public market-data requests originate from the user's phone, not a SADI server or GitHub Actions runner.
+- No paid market-data API key, SADI backend URL or hosted database is required for this public-data path.
+- Parsing, normalization, duplicate handling, calculations and optional offline AI interpretation run on the device.
+- GitHub Actions is reserved for tests, typechecking and APK builds. Live connectivity probes and scheduled sampling workflows are not part of the current prototype branch.
 
-## Required next checks
-1. Run the GitHub Actions workflow manually.
-2. Save its JSON output and inspect actual response keys and timestamp fields.
-3. Capture the full-market-watch raw response and validate its actual schema on the user's phone. The observed response uses lva (short symbol), lvc (description), pDrCotVal (last traded price), pClosing (closing price), pf (first price), py (yesterday), pmn/pmx (low/high), and dEven/hEven (date/time candidates). Treat zero prices as unavailable; dEven=0 does not provide a date.
-4. Confirm which fields represent source trade date/time; never use local receive time as source time.
-5. Determine whether source timestamps permit a defensible live/delayed/stale classification.
-6. Probe from an Iranian network if GitHub-hosted runners are blocked or return 403.
+## Timestamp and evidence policy
+
+- Device receive time is metadata only and must not be used as source time.
+- TSETMC dEven/hEven values are candidate_unverified until their meaning and accuracy are independently validated.
+- No source timestamp is currently considered verified for all market-watch rows.
+- A successful HTTP response does not prove freshness, completeness, market-wide coverage, licensing or tradability.
+- Different instrument IDs sharing a ticker are retained as separate records and flagged as ambiguous.
+
+## Required device validation
+
+1. Install the prototype APK and run the direct MarketWatch refresh from the phone.
+2. Send the generated diagnostic report from the phone to inspect actual response shape and coverage.
+3. Repeat on an Iranian network during an open market session and compare multiple snapshots.
+4. Verify source event-time semantics independently before promoting any freshness status.
+5. Keep signal generation blocked while freshness, identity or required market evidence is missing.
