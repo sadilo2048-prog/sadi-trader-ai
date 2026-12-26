@@ -6,6 +6,7 @@ import * as Clipboard from "expo-clipboard";
 import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } from "./watchlist";
 import { buildWatchlistInsights } from "./watchlist-insights";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
+import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
@@ -1660,15 +1661,15 @@ export default function App() {
     let cancelled = false;
     setSymbolsLoading(true);
     setSymbolsLoadError("");
-    probeSource(SOURCES[2]).then((result) => {
+    fetchMarketSnapshot().then((snapshot) => {
       if (cancelled) return;
-      const rows = result.status === "reachable" && Array.isArray(result.comparison_rows)
-        ? normalizeMarketWatchRows(result.comparison_rows)
-        : [];
+      const rows = snapshot.rows;
       setMarketRows(rows);
-      if (rows.some((row) => row.symbol)) setMarketSnapshotReceivedAt(new Date().toLocaleString("fa-IR"));
-      if (!rows.some((row) => row.symbol)) {
-        setSymbolsLoadError(`دریافت فهرست نمادها ناموفق بود؛ وضعیت منبع: ${result.status} · HTTP: ${result.http_status ?? "نامشخص"} · ${result.error ?? "پاسخ فاقد نماد قابل‌خواندن بود"}`);
+      if (rows.some((row) => row.symbol)) {
+        setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
+      }
+      if (snapshot.status !== "ready" || !rows.some((row) => row.symbol)) {
+        setSymbolsLoadError(`کیفیت snapshot بازار: ${snapshot.status} · HTTP: ${snapshot.httpStatus ?? "نامشخص"} · ${snapshot.error ?? snapshot.qualityNotes[3]}`);
       }
     }).catch((error) => {
       if (!cancelled) setSymbolsLoadError(error instanceof Error ? error.message : "خطای نامشخص هنگام دریافت نمادها");
@@ -1735,19 +1736,19 @@ export default function App() {
     setWatchlistRefreshing(true);
     setWatchlistRefreshError("");
     try {
-      const result = await probeSource(SOURCES[2]);
-      const rows = result.status === "reachable" && Array.isArray(result.comparison_rows)
-        ? normalizeMarketWatchRows(result.comparison_rows)
-        : [];
-      if (rows.length === 0 || !rows.some((row) => row.symbol)) {
+      const snapshot = await fetchMarketSnapshot();
+      const rows = snapshot.rows;
+      if (snapshot.status === "unavailable" || rows.length === 0 || !rows.some((row) => row.symbol)) {
         setWatchlistRefreshError(
-          `دریافت snapshot ناموفق بود؛ وضعیت منبع: ${result.status} · HTTP: ${result.http_status ?? "نامشخص"} · ${result.error ?? "نماد قابل‌خواندن دریافت نشد"}`,
+          `دریافت snapshot ناموفق بود؛ وضعیت منبع: ${snapshot.status} · HTTP: ${snapshot.httpStatus ?? "نامشخص"} · ${snapshot.error ?? "نماد قابل‌خواندن دریافت نشد"}`,
         );
         return;
       }
       setMarketRows(rows);
-      setMarketSnapshotReceivedAt(new Date().toLocaleString("fa-IR"));
-      setWatchlistStatus(`داده ${rows.length} ردیف دریافت شد؛ تازگی منبع هنوز تأیید نشده است.`);
+      setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
+      setWatchlistStatus(
+        `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
+      );
     } catch (error) {
       setWatchlistRefreshError(error instanceof Error ? error.message : "خطای نامشخص هنگام دریافت snapshot بازار");
     } finally {
