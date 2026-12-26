@@ -186,7 +186,7 @@ export async function fetchMarketSnapshot(
         "دریافت مستقیم روی گوشی انجام شده است؛ این مسیر به API Key یا سرور اختصاصی برنامه نیاز ندارد.",
         "زمان دریافت گوشی با زمان ثبت‌شده در منبع تفاوت دارد و جایگزین آن نیست.",
         `زمان نامزدِ تأییدنشده: ${timestampEvidence.candidateUnverified}؛ زمان نامعتبر: ${timestampEvidence.invalid}؛ زمان مفقود: ${timestampEvidence.missing}.`,
-        "هیچ timestamp منبع در این مرحله independently verified نیست؛ تازگی بازار نامشخص می‌ماند.",
+        "هیچ timestamp منبع در این مرحله به‌طور مستقل تأیید نشده است؛ تازگی بازار نامشخص می‌ماند.",
         `ردیف تکراری کاملاً یکسان حذف‌شده: ${deduplicated.removed}؛ گروه نمادهای چندردیفی/مبهم: ${ambiguousSymbolGroups}.`,
         "پردازش و نرمال‌سازی در حافظه گوشی انجام می‌شود؛ هیچ payload به سرور SADI ارسال نمی‌شود.",
         "این endpoint عمومی و مستندنشده است؛ ممکن است محدود، مسدود یا تغییر کند.",
