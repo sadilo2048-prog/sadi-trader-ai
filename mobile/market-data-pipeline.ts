@@ -161,7 +161,7 @@ export async function fetchMarketSnapshot(
       verified: 0 as const,
     };
     const status: MarketSnapshotStatus = namedRows.length
-      ? ambiguousSymbolGroups > 0 || namedRows.length < Math.max(1, Math.floor(rawRows.length * 0.8))
+      ? ambiguousSymbolGroups > 0 || namedRows.length < Math.max(1, Math.ceil(deduplicated.rows.length * 0.8))
         ? "partial"
         : "ready"
       : "partial";
