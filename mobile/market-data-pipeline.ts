@@ -113,8 +113,9 @@ export async function fetchMarketSnapshot(
   const now = options.now ?? (() => new Date());
   const startedAt = now();
   const controller = new AbortController();
-  const timeoutMs = options.timeoutMs ?? 15_000;
+  const timeoutMs = options.timeoutMs ?? 45_000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let receivedHttpStatus: number | null = null;
   try {
     const response = await (options.fetcher ?? fetch)(TSETMC_MARKETWATCH_ENDPOINT, {
       method: "GET",
@@ -122,9 +123,12 @@ export async function fetchMarketSnapshot(
         Accept: "application/json, text/plain, */*",
         "Cache-Control": "no-cache",
         Pragma: "no-cache",
+        "User-Agent": "SADI-TRADER-AI/0.7.2",
+        Referer: "https://www.tsetmc.com/",
       },
       signal: controller.signal,
     });
+    receivedHttpStatus = response.status;
     const receivedAt = now();
     const durationMs = Math.max(0, receivedAt.getTime() - startedAt.getTime());
     if (!response.ok) {
@@ -202,6 +206,7 @@ export async function fetchMarketSnapshot(
       receivedAt,
       Math.max(0, receivedAt.getTime() - startedAt.getTime()),
       message,
+      receivedHttpStatus,
     );
   } finally {
     clearTimeout(timer);
