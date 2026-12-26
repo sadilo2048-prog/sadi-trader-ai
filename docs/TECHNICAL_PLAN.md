@@ -1,26 +1,33 @@
 # Technical Plan
 
-## Initial shape
-- `backend/`: source adapters, normalization, quality checks, API and tests
-- `android/`: Android client (deferred until connectivity proof)
-- `docs/`: source register, decisions, acceptance criteria and operating notes
+## Runtime architecture
 
-## Backend design principles
-- One adapter per data source; isolate source-specific parsing.
-- Normalize instruments and market observations into internal models.
-- Keep source time and retrieval time distinct.
-- Make freshness thresholds configurable per data type.
-- Treat source failures as explicit states, not empty successful responses.
-- Keep secrets out of Git; use environment variables and local secret stores.
-- Unit-test parsers with sanitized fixtures, but clearly mark fixtures as test-only.
+- Android/Expo mobile app is the runtime product.
+- Public TSETMC, TSE and Codal requests originate directly from the user's phone.
+- Source-specific parsing, normalization, quality checks, watchlist calculations and deterministic analysis run locally in the app.
+- Optional Qwen3 GGUF inference runs on-device through llama.rn after the user downloads and loads the model.
+- Watchlist preferences are stored locally with AsyncStorage. No SADI-hosted database or backend is required for public market-data access.
 
-## Planned prototype sequence
-1. Research and register accessible official market-data sources.
-2. Implement the smallest real-data adapter and health check.
-3. Add a second source for corroboration where feasible.
-4. Implement normalization, freshness and conflict detection.
-5. Add repeatable automated tests and a connectivity report.
-6. Only then choose and implement the Android client integration.
+## GitHub responsibilities
 
-## Decision rule
-A source is not considered integrated merely because a page loads. The required fields, timestamps, repeatability, access permissions and failure behavior must be verified.
+- Source control and review on prototype branches.
+- Automated backend-reference tests, mobile typechecking and unit tests.
+- Standalone Android APK builds.
+- No scheduled live-market polling or data collection from GitHub-hosted runners.
+
+## Data quality
+
+- Keep source timestamp separate from device receive time.
+- Treat dEven/hEven as unverified candidates until independently validated.
+- Distinguish transport success, schema recognition, instrument identity and source freshness.
+- Reject zero/missing prices as unavailable; do not infer missing fields or units.
+- Preserve distinct instruments even when their ticker text matches; remove only exact duplicate payload rows.
+- Stale, incomplete, ambiguous or unverified observations cannot produce definitive trading recommendations.
+
+## Public-source limitations
+
+TSETMC/TSE endpoints are public or community-observed interfaces, not guaranteed stable APIs. They may change, rate-limit, block traffic, or behave differently across networks. Direct phone connectivity and real-network device validation are required. No paid API key or hosted server is assumed.
+
+## Broker boundary
+
+All broker-related features remain read-only and user-guided. No credentials, OTP, CAPTCHA bypass, hidden session data, or automatic order placement/modification/cancellation.
