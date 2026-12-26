@@ -2,7 +2,7 @@
   "expo": {
     "name": "SADI TRADER AI",
     "slug": "sadi-trader-ai",
-    "version": "0.7.1",
+    "version": "0.7.2",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "plugins": [
@@ -25,7 +25,7 @@
     ],
     "android": {
       "package": "com.sadi.traderai",
-      "versionCode": 23,
+      "versionCode": 24,
       "permissions": []
     },
     "newArchEnabled": true
