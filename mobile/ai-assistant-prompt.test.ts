@@ -4,7 +4,7 @@ const evidence:AssistantEvidence={
  generatedAt:"2026-12-23T09:30:00+03:30",marketDataStatus:"partial",
  sourceObservations:[{source:"TSETMC",receivedAt:"2026-12-23T09:30:00+03:30",sourceTimestamp:null,identityVerified:false,status:"unverified"}],
  limitations:["timestamp منبع تأیید نشده"],
- portfolioEvidence:{coverage:{status:"partial",completeAccountScan:false},totalPortfolioValue:null,warnings:["مانده نقدی ناموجود است"]},
+ marketFeatures:[{agahVisiblePageCollection:{portfolioAnalysis:{coverage:{status:"partial",completeAccountScan:false},totalPortfolioValue:null,warnings:["مانده نقدی ناموجود است"]}}}],
  marketRegime:{regime:"unknown",allowNewCandidates:false},buyAnalyses:[],positionReviews:[],
 };
 const messages=buildMarketAssistantMessages("کدام سهم را بخرم؟",evidence);
