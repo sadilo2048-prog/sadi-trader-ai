@@ -187,6 +187,8 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
             if (event.nativeEvent.statusCode >= 400) setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
           }}
           onMessage={handleMessage}
+          nestedScrollEnabled
+          scrollEnabled
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
