@@ -49,12 +49,21 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
           tables.push(rows);
           if (tables.length >= ${maxTables}) break;
         }
+        const links = Array.from(document.querySelectorAll("a[href]"))
+          .filter(visible)
+          .map((anchor) => ({
+            href: String(anchor.href || ""),
+            label: clean(anchor.innerText || anchor.getAttribute("aria-label") || anchor.textContent).slice(0, 120)
+          }))
+          .filter((link) => link.href.startsWith("https://") && link.label)
+          .slice(0, 250);
         const payload = {
           type: "SADI_AGAH_VISIBLE_PAGE",
           title: clean(document.title),
           url: location.href,
           text: clean(document.body ? document.body.innerText : "").slice(0, ${maxText}),
-          tables: tables
+          tables: tables,
+          links: links
         };
         window.ReactNativeWebView.postMessage(JSON.stringify(payload));
       } catch (error) {
