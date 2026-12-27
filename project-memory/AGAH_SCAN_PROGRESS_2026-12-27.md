@@ -92,3 +92,14 @@ A further backup was made before changing native smoke workflow triggers:
 - Verified identical to the prototype at `edbb53e19354e41f05aec39e31f6ccb9ec5e0ba0`.
 
 The Android native smoke workflow now also triggers for Agah browser, extractor, data, portfolio, and related test changes. This prevents those Android-specific changes from bypassing the native compile check.
+
+
+## Latest verification snapshot — 2026-12-27
+
+Prototype branch head at this snapshot: `41e62e06dd5dba7dc45081d051d3f4c756f8692a`.
+
+- Latest Backend tests + Mobile TypeScript verification: run 52127600991 — both jobs succeeded.
+- Release APK workflow run 52127524573 includes the corrected extractor and 0.7.4 release notes. Dependency install, TypeScript verification, mobile verification tests, build-info generation, build identity verification, and Expo Android prebuild succeeded. Gradle release APK compilation was still running at the last check; no artifact was yet available.
+- Android native smoke run 52127578051 includes the updated smoke trigger paths and Agah code. Dependency installation completed and Gradle debug APK compilation was still running at the last check.
+- PR #11 remains open, Draft, and unmerged.
+- No APK download link should be shown until the release workflow uploads a real artifact.
