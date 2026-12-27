@@ -67,18 +67,18 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
               seenRows.add(row);
               let cells = Array.from(row.querySelectorAll(cellSelector))
                 .filter(visible)
-                .map((cell) => clean(cell.innerText || cell.textContent))
-                .filter(Boolean);
+                .map((cell) => clean(cell.innerText || cell.textContent));
+              const nonEmptyCellCount = cells.reduce((count, cell) => count + (cell ? 1 : 0), 0);
               // Some mobile portfolio views render each row as flex children, not table cells.
-              // Use direct visible children only when semantic cell selectors found fewer than two.
-              if (cells.length < 2) {
+              // Preserve empty positions in both paths so column indexes remain aligned.
+              if (nonEmptyCellCount < 2) {
                 const childCells = Array.from(row.children || [])
                   .filter(visible)
-                  .map((cell) => clean(cell.innerText || cell.textContent))
-                  .filter(Boolean);
-                if (childCells.length >= 2) cells = childCells;
+                  .map((cell) => clean(cell.innerText || cell.textContent));
+                const nonEmptyChildCount = childCells.reduce((count, cell) => count + (cell ? 1 : 0), 0);
+                if (nonEmptyChildCount >= 2) cells = childCells;
               }
-              const rowText = cells.length ? cells.join(" | ") : clean(row.innerText || row.textContent);
+              const rowText = cells.some(Boolean) ? cells.join(" | ") : clean(row.innerText || row.textContent);
               if (rowText) rows.push(rowText.slice(0, 1000));
               if (rows.length >= __MAX_ROWS__) break;
             }
