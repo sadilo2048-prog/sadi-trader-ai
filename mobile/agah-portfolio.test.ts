@@ -37,7 +37,7 @@ assert(result.totalPortfolioValue === 7350000, "should sum holdings and cash onl
 assert(result.coverage.completeAccountScan === false, "user-guided captures must never claim a complete account scan");
 const summary = buildAgahPortfolioSummary(result);
 assert(summary.includes("ارزش کل") && summary.includes("تومان"), "summary should include the explicit total and currency");
-assert(summary.split("\\n").length > 4, "summary should contain readable line breaks");
+assert(summary.split("\n").length > 4, "summary should contain readable line breaks");
 
 const incomplete = analyzeAgahPortfolio([{ ...portfolio, tables: [["نماد | تعداد", "فولاد | ۱٬۰۰۰"]] }]);
 assert(incomplete.holdings.length === 1, "should retain a holding with partial evidence");
