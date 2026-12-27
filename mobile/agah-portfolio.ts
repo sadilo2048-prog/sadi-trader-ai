@@ -224,7 +224,7 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
     : null;
   const status: AgahPortfolioAnalysis["coverage"]["status"] =
     holdings.length === 0 && cashBalance === null ? "unavailable"
-      : holdingsMarketValue !== null && cashBalance !== null && conflictingRows === 0 ? "structured"
+      : holdingsMarketValue !== null && cashBalance !== null && currencyCompatible && conflictingRows === 0 ? "structured"
         : "partial";
 
   return {
