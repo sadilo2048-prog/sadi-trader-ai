@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { buildAgahExtractionScript } from "./agah-dom-extractor";
+import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
 import {
   buildAgahShortReport,
   serializeAgahRawData,
@@ -43,6 +44,8 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
   const [pages, setPages] = useState<AgahPageSnapshot[]>(initialPages);
+  const portfolioAnalysis = useMemo(() => analyzeAgahPortfolio(pages), [pages]);
+  const portfolioSummary = useMemo(() => buildAgahPortfolioSummary(portfolioAnalysis), [portfolioAnalysis]);
   const [copyStatus, setCopyStatus] = useState("");
   const loadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -123,7 +126,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const copyShortReport = async () => {
     if (!pages.length) return;
     try {
-      await Clipboard.setStringAsync(buildAgahShortReport(pages));
+      await Clipboard.setStringAsync(`${buildAgahShortReport(pages)}\\n\\n${portfolioSummary}`);
       setCopyStatus("گزارش کوتاه در کلیپ‌بورد کپی شد.");
     } catch {
       setCopyStatus("کپی گزارش کوتاه ناموفق بود.");
@@ -203,6 +206,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
           <Text style={styles.count}>{pages.length.toLocaleString("fa-IR")} صفحه ثبت‌شده</Text>
         </View>
         <Text style={styles.hint}>این روش، پیمایش و ثبت دستی صفحات قابل مشاهده است؛ API خصوصی یا اسکن خودکار کل حساب نیست. هر صفحه را باز کن و «ثبت صفحه جاری» را بزن.</Text>
+        {pages.length > 0 ? <View style={styles.portfolioSummaryBox}><Text style={styles.portfolioSummaryText}>{portfolioSummary}</Text></View> : null}
         {pages.length > 0 ? (
           <>
             <View style={styles.copyActions}>
@@ -267,6 +271,8 @@ const styles = StyleSheet.create({
   panelHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
   panelTitle: { color: "#f0d47a", fontSize: 16, fontWeight: "900", textAlign: "right" },
   count: { color: "#d4af37", fontSize: 11, fontWeight: "800" },
+  portfolioSummaryBox: { backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 11 },
+  portfolioSummaryText: { color: "#eee7d5", fontSize: 11, lineHeight: 21, textAlign: "right" },
   copyActions: { flexDirection: "row-reverse", gap: 8 },
   secondaryButton: { flex: 1, borderWidth: 1, borderColor: "#806b35", borderRadius: 9, padding: 10, alignItems: "center" },
   secondaryText: { color: "#e5c76c", fontSize: 11, fontWeight: "800" },
