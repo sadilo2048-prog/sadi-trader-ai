@@ -9,7 +9,7 @@ const portfolio: AgahPageSnapshot = {
   title: "پرتفوی",
   url: "https://online.agah.com/portfolio",
   capturedAt: "2026-12-27T08:00:00.000Z",
-  text: "",
+  text: "واحد مبالغ: تومان",
   tables: [
     [
       "نماد | تعداد | بهای تمام شده | قیمت پایانی | ارزش روز | سود/زیان",
@@ -22,7 +22,7 @@ const cash: AgahPageSnapshot = {
   title: "مانده نقدی",
   url: "https://online.agah.com/cash",
   capturedAt: "2026-12-27T08:01:00.000Z",
-  text: "",
+  text: "واحد مبالغ: تومان",
   tables: [["عنوان | مبلغ", "مانده قابل برداشت | ۱٬۲۵۰٬۰۰۰"]],
 };
 
@@ -41,6 +41,9 @@ assert(incomplete.holdings.length === 1, "should retain a holding with partial e
 assert(incomplete.holdings[0].marketValue === null, "must not infer a missing market value");
 assert(incomplete.totalPortfolioValue === null, "must not invent a total when required values are missing");
 assert(incomplete.coverage.status === "partial", "must disclose partial evidence");
+
+const mismatchedCurrency = analyzeAgahPortfolio([portfolio, { ...cash, text: "واحد مبالغ: ریال" }]);
+assert(mismatchedCurrency.totalPortfolioValue === null, "must not add portfolio and cash values with mismatched currency units");
 
 const duplicate = analyzeAgahPortfolio([portfolio, portfolio]);
 assert(duplicate.holdings.length === 2, "identical observations across pages should not double-count");
