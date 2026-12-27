@@ -52,10 +52,11 @@ export function upsertAgahSnapshot(
   const updated = [...pages];
   if (existing >= 0) {
     const previous = updated[existing];
-    const textParts = [...new Set([previous.text, next.text].filter(Boolean))];
     updated[existing] = {
       ...next,
-      text: textParts.join("\n").slice(0, MAX_AGAH_TOTAL_TEXT),
+      // Repeated captures often contain changing clocks/status labels. Keep the latest text
+      // instead of concatenating near-identical full-page dumps; scroll rows remain merged below.
+      text: (next.text || previous.text).slice(0, MAX_AGAH_TOTAL_TEXT),
       tables: mergeVisibleTables(previous.tables, next.tables),
     };
   } else {
