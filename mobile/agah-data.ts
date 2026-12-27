@@ -71,8 +71,8 @@ export function buildAgahShortReport(pages: AgahPageSnapshot[]): string {
     "SADI TRADER AI | گزارش دریافت اطلاعات آگاه",
     `صفحات ثبت‌شده: ${pages.length} از حداکثر ${MAX_AGAH_PAGES} صفحه در این نشست`,
     `جدول‌های دریافت‌شده: ${totalTables} | متن: ${totalCharacters.toLocaleString("fa-IR")} نویسه`,
-    "روش دریافت: پیمایش و ثبت دستی صفحات قابل مشاهده؛ اسکن خودکار کل حساب انجام نشده است.",
-    "وضعیت پوشش: ناقص تا زمانی که همه صفحات مرتبط موردنیاز کاربر باز و ثبت شوند.",
+    "روش دریافت: پیمایش خودکار پیوندهای داخلی امن و ثبت صفحات قابل دسترس؛ تکمیل کل حساب تضمین نشده است.",
+    "وضعیت پوشش: خودکار اما نیازمند اعتبارسنجی با ساختار واقعی آگاه؛ صفحات پویا، محدودشده یا فاقد پیوند ممکن است جا بمانند.",
     ...pages.slice(-8).map((page, index) =>
       `${index + 1}. ${page.title || "صفحه بدون عنوان"} | ${page.tables.length} جدول | ${page.text.length} نویسه | ${new Date(page.capturedAt).toLocaleString("fa-IR")}`,
     ),
@@ -99,7 +99,7 @@ export function serializeAgahRawData(pages: AgahPageSnapshot[]): string {
   return JSON.stringify({
     reportType: "SADI_AGAH_VISIBLE_PAGE_COLLECTION",
     reportVersion: 1,
-    coverage: "user_guided_visible_pages_only",
+    coverage: "automatic_internal_readonly_navigation",
     completeAccountScan: false,
     pageCount: pages.length,
     textBudget: budget,
