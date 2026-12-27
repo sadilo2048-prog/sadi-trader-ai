@@ -272,5 +272,5 @@ export function buildAgahPortfolioSummary(analysis: AgahPortfolioAnalysis): stri
     `ردیف تکراری: ${analysis.coverage.duplicateRows} | ردیف متناقض: ${analysis.coverage.conflictingRows}`,
     "اسکن کامل حساب: انجام نشده",
     ...analysis.warnings,
-  ].join("\\n");
+  ].join("\n");
 }
