@@ -20,7 +20,29 @@ function pageKey(url: string): string {
   }
 }
 
-/** Adds a visible-page snapshot or refreshes the existing entry for the same URL. */
+function mergeVisibleTables(previous: string[][], next: string[][]): string[][] {
+  const merged = previous.map((table) => [...table]);
+  for (const incoming of next) {
+    if (!incoming.length) continue;
+    const header = (incoming[0] ?? "").trim();
+    const matchingIndex = merged.findIndex((table) => (table[0] ?? "").trim() === header);
+    if (matchingIndex < 0) {
+      merged.push([...incoming]);
+      continue;
+    }
+    const target = merged[matchingIndex];
+    const seen = new Set(target);
+    for (const row of incoming.slice(1)) {
+      if (!seen.has(row)) {
+        target.push(row);
+        seen.add(row);
+      }
+    }
+  }
+  return merged.slice(0, 12);
+}
+
+/** Merges additional visible rows from repeated captures of the same URL. */
 export function upsertAgahSnapshot(
   pages: AgahPageSnapshot[],
   next: AgahPageSnapshot,
@@ -28,8 +50,17 @@ export function upsertAgahSnapshot(
   const key = pageKey(next.url);
   const existing = pages.findIndex((page) => pageKey(page.url) === key);
   const updated = [...pages];
-  if (existing >= 0) updated[existing] = next;
-  else updated.push(next);
+  if (existing >= 0) {
+    const previous = updated[existing];
+    const textParts = [...new Set([previous.text, next.text].filter(Boolean))];
+    updated[existing] = {
+      ...next,
+      text: textParts.join("\n").slice(0, MAX_AGAH_TOTAL_TEXT),
+      tables: mergeVisibleTables(previous.tables, next.tables),
+    };
+  } else {
+    updated.push(next);
+  }
   return updated.slice(-MAX_AGAH_PAGES);
 }
 
