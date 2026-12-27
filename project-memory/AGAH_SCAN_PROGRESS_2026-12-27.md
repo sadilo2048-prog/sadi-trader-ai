@@ -62,3 +62,15 @@ GitHub Actions runs for the 0.7.4 prototype are being checked:
 - Android native smoke run: https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52125108833
 
 Before calling this feature complete, the 0.7.4 APK must pass CI and be tested on the user's Android phone. The on-device test must confirm menu expansion, traversal to multiple permitted pages, structured table extraction, de-duplication, progress accuracy, stop behavior, and accurate final status messages. Dynamic menus or views not exposed by safe visible navigation must remain explicitly reported as uncovered.
+
+
+## Follow-up hardening — 2026-12-27
+
+A second backup was created immediately before the extractor-only change:
+
+- `backup/pre-agah-extractor-fallback-2026-12-27`
+- Verified identical to the prototype branch at `a0c45895391180ac22bdb860ba28676019c01920`.
+
+The user-provided 0.7.3 capture showed visible portfolio text but zero structured tables. To improve extraction on mobile layouts that render holdings as flex/list rows rather than semantic HTML tables, the prototype extractor now also checks portfolio/holding/asset/position containers, list items and listitem roles, and uses visible direct row children as cells only when semantic cell selectors find fewer than two cells.
+
+This is a best-effort DOM heuristic, not a verified mapping to Agah's live markup. It must be validated on the user's actual account page. If it captures unrelated rows or still returns zero tables, retain the raw page text and report structured portfolio coverage as unavailable/partial; do not infer missing columns or financial values.
