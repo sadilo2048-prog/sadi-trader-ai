@@ -50,7 +50,12 @@ const MAX_ROWS = 30;
 const MAX_AUTO_PAGES = 25;
 
 function scanKey(rawUrl: string): string {
-  try { const url = new URL(rawUrl); url.hash = ""; return url.toString(); } catch { return rawUrl; }
+  try {
+    const url = new URL(rawUrl);
+    url.hash = "";
+    url.searchParams.sort();
+    return url.toString().replace(/\/$/, "");
+  } catch { return rawUrl; }
 }
 
 function isSafeAgahReadLink(rawUrl: string): boolean {
@@ -58,7 +63,7 @@ function isSafeAgahReadLink(rawUrl: string): boolean {
   try {
     const url = new URL(rawUrl);
     const blocked = /logout|signout|log-out|cancel|void|submit|execute|place-order|new-order|buy|sell|withdraw|transfer|payment|ثبت.?سفارش|خرید|فروش|ابطال|لغو/i;
-    return !blocked.test(url.pathname);
+    return !blocked.test(url.pathname + " " + url.search);
   } catch { return false; }
 }
 
@@ -156,6 +161,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const readVisiblePage = useCallback(() => {
     setStatus("در حال خواندن متن و جدول‌های قابل مشاهده صفحه...");
     if (autoScan.current) {
+      setScanState((previous) => ({ ...previous, phase: "reading" }));
       if (scanTimer.current) clearTimeout(scanTimer.current);
       scanTimer.current = setTimeout(() => {
         if (!autoScan.current) return;
@@ -239,9 +245,9 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   }, [finishScan]);
 
   const scanActive = scanState.phase === "reading" || scanState.phase === "navigating";
-  const scanProgress = scanActive
-    ? Math.min(99, Math.floor((scanState.completed / Math.max(scanState.discovered, 1)) * 100))
-    : scanState.phase === "idle" ? 0 : 100;
+  const scanProgress = scanState.phase === "completed" ? 100
+    : scanState.phase === "idle" || scanState.phase === "failed" ? 0
+      : Math.min(99, Math.floor((scanState.completed / Math.max(scanState.discovered, 1)) * 100));
   const scanPhaseLabel = scanState.phase === "reading" ? "در حال خواندن صفحه"
     : scanState.phase === "navigating" ? "در حال پیمایش"
       : scanState.phase === "completed" ? "پایان موفق صفحات شناسایی‌شده"
@@ -415,11 +421,29 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
           }}
           onError={() => {
             finishLoading();
-            setStatus("بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن.");
+            const message = "بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن.";
+            if (autoScan.current) {
+              scanErrors.current = [...scanErrors.current, message].slice(-10);
+              setScanState((previous) => ({ ...previous, errors: [...scanErrors.current] }));
+              if (scanTimer.current) clearTimeout(scanTimer.current);
+              scanTimer.current = setTimeout(visitNextPage, 600);
+            } else {
+              setStatus(message);
+            }
           }}
           onHttpError={(event) => {
             finishLoading();
-            if (event.nativeEvent.statusCode >= 400) setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
+            if (event.nativeEvent.statusCode >= 400) {
+              const message = `پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`;
+              if (autoScan.current) {
+                scanErrors.current = [...scanErrors.current, message].slice(-10);
+                setScanState((previous) => ({ ...previous, errors: [...scanErrors.current] }));
+                if (scanTimer.current) clearTimeout(scanTimer.current);
+                scanTimer.current = setTimeout(visitNextPage, 600);
+              } else {
+                setStatus(message);
+              }
+            }
           }}
           onMessage={handleMessage}
           nestedScrollEnabled
@@ -446,7 +470,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
             <View style={[styles.progressFill, { width: `${scanProgress}%` }]} />
           </View>
           <Text style={styles.scanMeta}>{scanPhaseLabel}</Text>
-          <Text style={styles.scanMeta}>صفحات ثبت‌شده: {scanState.completed.toLocaleString("fa-IR")} از {scanState.discovered.toLocaleString("fa-IR")} مسیر شناسایی‌شده · در صف: {scanState.queued.toLocaleString("fa-IR")}</Text>
+          <Text style={styles.scanMeta}>صفحات ثبت‌شده: {scanState.completed.toLocaleString("fa-IR")} از {scanState.discovered.toLocaleString("fa-IR")} مسیر شناسایی‌شده · در صف: {scanState.queued.toLocaleString("fa-IR")} · ثبت‌نشده: {Math.max(0, scanState.discovered - scanState.completed).toLocaleString("fa-IR")}</Text>
           {scanState.currentTitle ? <Text style={styles.scanMeta}>صفحه جاری: {scanState.currentTitle}</Text> : null}
           {scanState.errors.length > 0 ? <Text style={styles.scanError}>خطاها: {scanState.errors.length.toLocaleString("fa-IR")} مورد؛ آخرین مورد: {scanState.errors[scanState.errors.length - 1]}</Text> : null}
           <Text style={styles.scanFootnote}>درصد بر اساس مسیرهای شناسایی‌شده است؛ ۱۰۰٪ به معنی اسکن کامل همه بخش‌های حساب نیست.</Text>
