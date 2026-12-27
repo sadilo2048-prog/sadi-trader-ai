@@ -53,6 +53,9 @@ assert(mismatchedCurrency.totalPortfolioValue === null, "must not add portfolio 
 const unknownCurrency = analyzeAgahPortfolio([{ ...portfolio, text: "" }, { ...cash, text: "" }]);
 assert(unknownCurrency.totalPortfolioValue === null, "must not calculate totals when currency units are missing");
 
+const multipleTables = analyzeAgahPortfolio([{ ...portfolio, tables: [...portfolio.tables, ...portfolio.tables] }]);
+assert(multipleTables.coverage.recognizedPortfolioPages === 1, "recognizedPortfolioPages should count pages, not tables");
+
 const duplicate = analyzeAgahPortfolio([portfolio, portfolio]);
 assert(duplicate.holdings.length === 2, "identical observations across pages should not double-count");
 assert(duplicate.coverage.duplicateRows >= 2, "duplicate observations should be counted");
