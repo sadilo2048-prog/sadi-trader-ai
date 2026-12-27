@@ -72,7 +72,7 @@ export function buildAgahShortReport(pages: AgahPageSnapshot[]): string {
     `صفحات ثبت‌شده: ${pages.length} از حداکثر ${MAX_AGAH_PAGES} صفحه در این نشست`,
     `جدول‌های دریافت‌شده: ${totalTables} | متن: ${totalCharacters.toLocaleString("fa-IR")} نویسه`,
     "روش دریافت: پیمایش خودکار پیوندهای داخلی امن و ثبت صفحات قابل دسترس؛ تکمیل کل حساب تضمین نشده است.",
-    "وضعیت پوشش: خودکار اما نیازمند اعتبارسنجی با ساختار واقعی آگاه؛ صفحات پویا، محدودشده یا فاقد پیوند ممکن است جا بمانند.",
+    "وضعیت پوشش: اسکن خودکار کل حساب انجام نشده؛ پیمایش فقط پیوندهای داخلی قابل دسترس را پوشش می‌دهد و صفحات پویا، محدودشده یا فاقد پیوند ممکن است جا بمانند.",
     ...pages.slice(-8).map((page, index) =>
       `${index + 1}. ${page.title || "صفحه بدون عنوان"} | ${page.tables.length} جدول | ${page.text.length} نویسه | ${new Date(page.capturedAt).toLocaleString("fa-IR")}`,
     ),
