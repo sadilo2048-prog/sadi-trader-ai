@@ -172,8 +172,10 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
           if (!item || typeof item !== "object") continue;
           const link = item as Record<string, unknown>;
           const href = typeof link.href === "string" ? link.href : "";
+          const label = typeof link.label === "string" ? link.label : "";
+          const blockedLabel = /logout|signout|cancel|submit|execute|buy|sell|withdraw|transfer|payment|ثبت.?سفارش|خرید|فروش|ابطال|لغو/i;
           const key = scanKey(href);
-          if (isSafeAgahReadLink(href) && !visitedPages.current.has(key) && !scanQueue.current.some((queued) => scanKey(queued) === key)) scanQueue.current.push(href);
+          if (isSafeAgahReadLink(href) && !blockedLabel.test(label) && !visitedPages.current.has(key) && !scanQueue.current.some((queued) => scanKey(queued) === key)) scanQueue.current.push(href);
         }
         setStatus("صفحه " + visitedPages.current.size + " دریافت شد؛ " + tables.length + " جدول و " + rowCount + " ردیف. در حال یافتن صفحه بعدی...");
         if (scanTimer.current) clearTimeout(scanTimer.current);
