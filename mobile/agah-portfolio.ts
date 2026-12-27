@@ -247,3 +247,30 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
     warnings,
   };
 }
+
+/** Human-readable, evidence-only summary. Unknown values are never rendered as zero. */
+export function buildAgahPortfolioSummary(analysis: AgahPortfolioAnalysis): string {
+  const formatMoney = (value: number | null, unit: AgahCurrencyUnit): string => {
+    if (value === null) return "نامشخص";
+    const amount = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(value);
+    const unitLabel = unit === "toman" ? "تومان" : unit === "rial" ? "ریال" : "واحد نامشخص";
+    return `${amount} ${unitLabel}`;
+  };
+  const statusLabel = analysis.coverage.status === "structured"
+    ? "داده ساختاریافته؛ پوشش حساب همچنان ناقص است"
+    : analysis.coverage.status === "partial"
+      ? "اطلاعات ناقص؛ برای جمع‌بندی نهایی کافی نیست"
+      : "اطلاعات پرتفوی قابل‌شناسایی نیست";
+  return [
+    "خلاصه ساختاریافته پرتفوی آگاه",
+    `وضعیت: ${statusLabel}`,
+    `صفحات ثبت‌شده: ${analysis.coverage.capturedPages}`,
+    `تعداد نمادهای شناسایی‌شده: ${analysis.holdings.length}`,
+    `ارزش روز دارایی‌ها: ${formatMoney(analysis.holdingsMarketValue, analysis.holdingsCurrencyUnit)}`,
+    `موجودی نقد: ${formatMoney(analysis.cashBalance, analysis.cashCurrencyUnit)}`,
+    `ارزش کل پرتفوی: ${formatMoney(analysis.totalPortfolioValue, analysis.totalCurrencyUnit)}`,
+    `ردیف تکراری: ${analysis.coverage.duplicateRows} | ردیف متناقض: ${analysis.coverage.conflictingRows}`,
+    "اسکن کامل حساب: انجام نشده",
+    ...analysis.warnings,
+  ].join("\\n");
+}
