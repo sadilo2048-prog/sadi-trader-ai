@@ -39,11 +39,11 @@
 - Consumes: `AgahPageSnapshot[]` from `mobile/agah-data.ts`.
 - Produces: `analyzeAgahPortfolio(pages): AgahPortfolioAnalysis`, including normalized holdings, cash balance, totals, coverage, and warnings.
 
-- [ ] Write tests for Persian-number parsing, holdings header aliases, explicit cash rows, missing values, duplicate rows, and conflicts.
-- [ ] Add the new test/module to the mobile CI TypeScript compilation and test execution list.
-- [ ] Run the workflow and confirm the new tests fail for the expected missing-module behavior.
-- [ ] Implement the pure parser with conservative field recognition and null for unavailable values.
-- [ ] Re-run CI and verify the parser tests and existing suite pass.
+- [x] Write tests for Persian-number parsing, holdings header aliases, explicit cash rows, missing values, duplicate rows, and conflicts.
+- [x] Add the new test/module to the mobile CI TypeScript compilation and test execution list.
+- [x] Run the workflow and confirm the new tests fail for the expected missing-module behavior.
+- [x] Implement the pure parser with conservative field recognition and null for unavailable values.
+- [x] Re-run CI and verify the parser tests and existing suite pass.
 
 ### Task 2: Evidence-grounded assistant integration
 
@@ -56,10 +56,10 @@
 - Consumes: `AgahPortfolioAnalysis` from Task 1.
 - Produces: an explicit `portfolioEvidence` object inside `AssistantEvidence`.
 
-- [ ] Add a failing test that ensures incomplete portfolio evidence is explicitly labeled and never described as a complete account scan.
-- [ ] Include parser output in assistant evidence and preserve existing source/capture metadata.
-- [ ] Strengthen system instructions so the model cannot convert nulls, ambiguous rows, or incomplete coverage into buy/sell advice.
-- [ ] Run CI and verify all prompt and mobile tests pass.
+- [x] Add a failing test that ensures incomplete portfolio evidence is explicitly labeled and never described as a complete account scan.
+- [x] Include parser output in assistant evidence and preserve existing source/capture metadata.
+- [x] Strengthen system instructions so the model cannot convert nulls, ambiguous rows, or incomplete coverage into buy/sell advice.
+- [x] Run CI and verify all prompt and mobile tests pass.
 
 ### Task 3: User-visible coverage and summary
 
@@ -72,11 +72,11 @@
 - Consumes: `AgahPortfolioAnalysis`.
 - Produces: a concise visible summary of recognized holdings, known cash, unknown fields, and page coverage.
 
-- [ ] Add tests for summary wording and explicit incomplete-coverage disclosure.
-- [ ] Show only known totals; render unavailable values as unavailable, never as zero.
-- [ ] Keep short-report copy and raw-data copy independent.
+- [x] Add tests for summary wording and explicit incomplete-coverage disclosure.
+- [x] Show only known totals; render unavailable values as unavailable, never as zero.
+- [x] Keep short-report copy and raw-data copy independent.
 - [ ] Run the full CI workflow and build the standalone APK.
-- [ ] Record that real-account validation remains pending until the user captures the relevant Agah pages on-device.
+- [x] Record that real-account validation remains pending until the user captures the relevant Agah pages on-device.
 
 ## Completion Contract
 - New parser and prompt tests pass in GitHub Actions.
@@ -85,3 +85,11 @@
 - Android release APK build succeeds and artifact is verified.
 - A draft PR exists; no merge or release is performed.
 - Real Agah page coverage is not declared complete until validated with user-provided on-device capture.
+
+
+## Current status — 2026-12-27
+
+- Parser, currency-unit safety, duplicate/conflict handling, scroll-row merging, empty-cell preservation, assistant evidence integration, and visible/copyable summary are implemented on the prototype branch.
+- GitHub Actions backend checks, TypeScript checks, and mobile test suite passed at commit `84798e2b6f37b46967fa7921400b8fe3a110f012`.
+- Version 0.7.3 is being prepared; release APK and draft PR remain pending.
+- Real-account Agah DOM/field validation still requires the user to install the release APK and capture actual portfolio/cash pages on a trading day. Synthetic tests do not replace this step.
