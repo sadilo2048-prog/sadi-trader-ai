@@ -2176,7 +2176,7 @@ export default function App() {
       <View style={[styles.container, activeTab === "agah" && styles.agahContainer]}>
         <TabNavigation activeTab={activeTab} onSelect={handleTabSelect} onResetSelectedSymbol={setSelectedSymbol} />
 
-        <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {activeTab === "agah" ? (
           <AgahBrowser
             initialPages={agahPageSnapshots}
