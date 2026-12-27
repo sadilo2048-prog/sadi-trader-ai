@@ -45,6 +45,9 @@ assert(incomplete.coverage.status === "partial", "must disclose partial evidence
 const mismatchedCurrency = analyzeAgahPortfolio([portfolio, { ...cash, text: "واحد مبالغ: ریال" }]);
 assert(mismatchedCurrency.totalPortfolioValue === null, "must not add portfolio and cash values with mismatched currency units");
 
+const unknownCurrency = analyzeAgahPortfolio([{ ...portfolio, text: "" }, { ...cash, text: "" }]);
+assert(unknownCurrency.totalPortfolioValue === null, "must not calculate totals when currency units are missing");
+
 const duplicate = analyzeAgahPortfolio([portfolio, portfolio]);
 assert(duplicate.holdings.length === 2, "identical observations across pages should not double-count");
 assert(duplicate.coverage.duplicateRows >= 2, "duplicate observations should be counted");
