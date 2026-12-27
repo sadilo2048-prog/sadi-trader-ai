@@ -126,7 +126,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const copyShortReport = async () => {
     if (!pages.length) return;
     try {
-      await Clipboard.setStringAsync(`${buildAgahShortReport(pages)}\\n\\n${portfolioSummary}`);
+      await Clipboard.setStringAsync(`${buildAgahShortReport(pages)}\n\n${portfolioSummary}`);
       setCopyStatus("گزارش کوتاه در کلیپ‌بورد کپی شد.");
     } catch {
       setCopyStatus("کپی گزارش کوتاه ناموفق بود.");
