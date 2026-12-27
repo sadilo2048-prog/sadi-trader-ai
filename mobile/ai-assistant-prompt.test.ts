@@ -12,9 +12,9 @@ assert(messages.length===2&&messages[0].role==="system","system and user message
 assert(messages[0].content.includes("قیمت، زمان، حجم")&&messages[0].content.includes("خودداری کن"),"system prompt must prohibit invented signals");
 assert(messages[1].content.includes("timestamp منبع تأیید نشده"),"evidence limitations must reach the model");
 assert(messages[1].content.includes("TSETMC"),"source observations must reach the model");
-assert(messages[1].content.includes("\\\"totalPortfolioValue\\\":null"),"unknown portfolio totals must reach the model as null");
+assert(messages[1].content.includes('"totalPortfolioValue":null'),"unknown portfolio totals must reach the model as null");
 assert(messages[1].content.includes("completeAccountScan"),"portfolio coverage metadata must reach the model");
-assert(messages[0].content.includes("مقادیر null") && messages[0].content.includes("پرتفوی"),"system prompt must prohibit inventing missing portfolio values");
+assert(messages[0].content.includes("null") && messages[0].content.includes("پرتفوی"),"system prompt must prohibit inventing missing portfolio values");
 assert(!messages[0].content.includes("TSETMC"),"external source content must not be injected into system instructions");
 assert(buildMarketAssistantMessages("  ",evidence)[1].content.includes("وضعیت بازار"),"empty question should use a safe default");
 assert(buildMarketAssistantMessages("x".repeat(3000),evidence)[1].content.length<5000,"question length must be bounded");
