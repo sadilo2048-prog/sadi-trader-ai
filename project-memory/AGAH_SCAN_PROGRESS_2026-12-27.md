@@ -74,3 +74,21 @@ A second backup was created immediately before the extractor-only change:
 The user-provided 0.7.3 capture showed visible portfolio text but zero structured tables. To improve extraction on mobile layouts that render holdings as flex/list rows rather than semantic HTML tables, the prototype extractor now also checks portfolio/holding/asset/position containers, list items and listitem roles, and uses visible direct row children as cells only when semantic cell selectors find fewer than two cells.
 
 This is a best-effort DOM heuristic, not a verified mapping to Agah's live markup. It must be validated on the user's actual account page. If it captures unrelated rows or still returns zero tables, retain the raw page text and report structured portfolio coverage as unavailable/partial; do not infer missing columns or financial values.
+
+
+## CI regression and correction — 2026-12-27
+
+The first CI run after adding flex/list extraction failed an existing regression test because the new fallback filtered empty cells, shifting table columns. The implementation was corrected to preserve empty cell positions in both semantic-cell and direct-child fallback paths. This is specifically required so financial columns are never silently reindexed.
+
+- Failed test evidence: `agah-data.test.ts` — `extractor should skip only rows that contain no cell values`.
+- Correction commit: `1bc80a5474d22c1c9f59d685a3460e768e99a06b`.
+- Updated 0.7.4 release notes to include the flex/list extraction improvement.
+- New APK build run: https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52127524573
+- New backend/mobile checks run: https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52127524527
+
+A further backup was made before changing native smoke workflow triggers:
+
+- `backup/pre-native-smoke-agah-paths-2026-12-27`
+- Verified identical to the prototype at `edbb53e19354e41f05aec39e31f6ccb9ec5e0ba0`.
+
+The Android native smoke workflow now also triggers for Agah browser, extractor, data, portfolio, and related test changes. This prevents those Android-specific changes from bypassing the native compile check.
