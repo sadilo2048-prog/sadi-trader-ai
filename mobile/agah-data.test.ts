@@ -22,7 +22,23 @@ const two = upsertAgahSnapshot(one, second);
 assert(two.length === 2, "second URL should append");
 const refreshed = upsertAgahSnapshot(two, page("https://online.agah.com/portfolio#top", "پرتفوی تازه"));
 assert(refreshed.length === 2, "same URL with hash should update, not duplicate");
-assert(refreshed[0].title === "پرتفوی تازه", "same URL should replace existing snapshot");
+assert(refreshed[0].title === "پرتفوی تازه", "same URL should refresh page metadata");
+
+const scrollFirst: AgahPageSnapshot = {
+  ...first,
+  tables: [["نماد | تعداد", "فولاد | 100"]],
+};
+const scrollSecond: AgahPageSnapshot = {
+  ...scrollFirst,
+  url: "https://online.agah.com/portfolio#scroll-2",
+  capturedAt: "2026-12-23T10:05:00.000Z",
+  tables: [["نماد | تعداد", "فملی | 200"]],
+};
+const mergedScroll = upsertAgahSnapshot([scrollFirst], scrollSecond);
+assert(mergedScroll.length === 1, "scroll captures from the same page should remain one page entry");
+assert(mergedScroll[0].tables[0].length === 3, "scroll captures should merge unique visible rows instead of replacing earlier rows");
+assert(mergedScroll[0].tables[0][2] === "فملی | 200", "newly visible rows should be appended");
+
 
 const report = buildAgahShortReport(refreshed);
 assert(report.includes("صفحات ثبت‌شده: 2"), "short report should show page coverage");
