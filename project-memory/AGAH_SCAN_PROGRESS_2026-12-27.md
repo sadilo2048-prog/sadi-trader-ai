@@ -1,0 +1,64 @@
+# SADI Agah Agent — scan navigation and progress work
+
+Date: 2026-12-27
+
+## User-device evidence
+
+The user installed SADI TRADER AI 0.7.3 and supplied a read-only Agah visible-page collection captured from `https://mobile.agah.com/auth/asset`.
+
+- Captured pages: 1
+- `completeAccountScan`: false
+- Extracted tables: 0
+- Text was not truncated.
+- The visible page text contained portfolio holdings, but the extractor returned no structured tables.
+- The same page content appeared repeatedly in the text snapshot with changing clock values.
+
+This confirms that the current installed build does not yet provide a complete account scan. It does not establish that other account pages were unavailable; the scan only returned one page.
+
+## Root causes found in source
+
+- `mobile/AgahBrowser.tsx` traversed only URLs collected from visible `a[href]` anchors. It did not expand navigation menus or account for route links exposed through data attributes.
+- The UI had no scan progress bar, percentage, page counters, stop control, or distinct completed/partial/failed outcomes.
+- The app diagnostic version constant remained `0.7.2` while the package and Expo metadata were `0.7.3`.
+- Repeated captures of the same URL concatenated changed page text, causing near-duplicate full-page dumps.
+
+## Changes on the prototype branch
+
+Branch: `prototype/agah-scan-progress-2026-12-27`
+
+Backup branch created before edits: `backup/pre-agah-scan-progress-2026-12-27`
+
+The backup was verified identical to the source branch at commit `927c9cba762be487bcd541c5aa8c6027f3119e0`.
+
+Implemented:
+
+1. Scan state with discovered, queued, and captured page counts.
+2. A visible progress bar and percentage based only on discovered routes; progress is capped below 100% until the scan ends.
+3. A stop control and distinct success, partial, failed, and user-stopped outcomes.
+4. Per-page timeout/error handling that records the issue and continues to the next discovered safe route.
+5. Controlled expansion of explicitly marked collapsed navigation menu controls only; generic buttons are not clicked.
+6. Broader visible table/grid selectors and visible route extraction from anchors and `data-href` / `data-url`.
+7. Safe same-domain HTTPS navigation only, with trade, order submission, cancellation, money transfer, withdrawal, and logout actions excluded.
+8. Repeated same-URL captures now keep the latest page text while still merging newly visible table rows.
+9. Version metadata advanced to 0.7.4 / Android versionCode 26 so users can install it as an upgrade over 0.7.3.
+10. Release notes and APK workflow label updated for 0.7.4.
+
+## Safety and scope
+
+- Android-only.
+- Read-only visible page content in the user's already-authorized session.
+- No credential, OTP, cookie, or session-token extraction or transmission.
+- No CAPTCHA or access-control bypass.
+- No automatic order placement, edit, or cancellation.
+- No background polling guarantee.
+- A 100% progress result means all routes discovered by this limited navigation method were processed; it does not prove complete coverage of the whole Agah account.
+
+## Verification and next gate
+
+GitHub Actions runs for the 0.7.4 prototype are being checked:
+
+- Build APK run: https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52125108881
+- Backend/mobile checks run: https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52125108822
+- Android native smoke run: https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52125108833
+
+Before calling this feature complete, the 0.7.4 APK must pass CI and be tested on the user's Android phone. The on-device test must confirm menu expansion, traversal to multiple permitted pages, structured table extraction, de-duplication, progress accuracy, stop behavior, and accurate final status messages. Dynamic menus or views not exposed by safe visible navigation must remain explicitly reported as uncovered.
