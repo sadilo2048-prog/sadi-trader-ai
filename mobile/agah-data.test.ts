@@ -54,5 +54,7 @@ assert(extractionScript.includes("[role='grid']"), "extractor should recognize a
 assert(extractionScript.includes(".ag-row"), "extractor should recognize AG Grid rows");
 assert(extractionScript.includes(".MuiDataGrid-row"), "extractor should recognize Material UI grid rows");
 assert(extractionScript.includes("seenRows"), "extractor should deduplicate rows across nested containers");
+assert(extractionScript.includes("cells.some(Boolean)"), "extractor should skip only rows that contain no cell values");
+assert(!extractionScript.includes(".filter(Boolean)"), "extractor must preserve empty cell positions for correct column mapping");
 assert(extractionScript.includes("SADI_AGAH_VISIBLE_PAGE"), "extractor should preserve the mobile message contract");
 console.log("Agah DOM extraction tests passed");
