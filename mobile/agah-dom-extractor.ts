@@ -36,12 +36,18 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
             "table", "[role='grid']", "[role='table']", "[aria-rowcount]",
             "[data-testid*='grid']", "[data-testid*='table']", "[data-qa*='grid']", "[data-qa*='table']",
             ".ag-root", ".MuiDataGrid-root", ".ant-table", ".el-table", ".vxe-table", ".dx-datagrid", ".k-grid",
-            "[class*='table-container']", "[class*='tableBody']", "[class*='grid-container']"
+            "[class*='table-container']", "[class*='tableBody']", "[class*='grid-container']",
+            "[class*='portfolio-table']", "[class*='portfolio-list']", "[class*='portfolio']",
+            "[class*='holding-list']", "[class*='holding']", "[class*='asset-list']",
+            "[class*='position-list']", "[data-testid*='portfolio']", "[data-qa*='portfolio']"
           ].join(",");
           const rowSelector = [
             "tr", "[role='row']", "[aria-rowindex]", "[data-rowindex]", "[data-row-key]", "[data-row-id]",
             ".ag-row", ".MuiDataGrid-row", ".el-table__row", ".vxe-body--row", ".dx-row", ".k-grid-content tr",
-            "[class*='table-row']", "[class*='grid-row']", "[class*='row-item']"
+            "[class*='table-row']", "[class*='grid-row']", "[class*='row-item']",
+            "[class*='portfolio-row']", "[class*='holding-row']", "[class*='asset-row']",
+            "[class*='position-row']", "[class*='list-item']", "[class*='header-row']",
+            "[class*='table-header']", "li", "[role='listitem']"
           ].join(",");
           const cellSelector = [
             "th", "td", "[role='columnheader']", "[role='gridcell']", "[role='cell']",
@@ -59,10 +65,20 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
             for (const row of rowElements) {
               if (seenRows.has(row)) continue;
               seenRows.add(row);
-              const cells = Array.from(row.querySelectorAll(cellSelector))
+              let cells = Array.from(row.querySelectorAll(cellSelector))
                 .filter(visible)
-                .map((cell) => clean(cell.innerText || cell.textContent));
-              const rowText = cells.some(Boolean) ? cells.join(" | ") : clean(row.innerText || row.textContent);
+                .map((cell) => clean(cell.innerText || cell.textContent))
+                .filter(Boolean);
+              // Some mobile portfolio views render each row as flex children, not table cells.
+              // Use direct visible children only when semantic cell selectors found fewer than two.
+              if (cells.length < 2) {
+                const childCells = Array.from(row.children || [])
+                  .filter(visible)
+                  .map((cell) => clean(cell.innerText || cell.textContent))
+                  .filter(Boolean);
+                if (childCells.length >= 2) cells = childCells;
+              }
+              const rowText = cells.length ? cells.join(" | ") : clean(row.innerText || row.textContent);
               if (rowText) rows.push(rowText.slice(0, 1000));
               if (rows.length >= __MAX_ROWS__) break;
             }
