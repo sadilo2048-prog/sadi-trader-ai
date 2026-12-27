@@ -148,6 +148,7 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
   let conflictingRows = 0;
 
   for (const page of pages) {
+    let pageHasRecognizedPortfolioTable = false;
     for (const table of page.tables) {
       if (table.length < 2) continue;
       const headers = splitCells(table[0]);
@@ -162,7 +163,7 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
       if (columns.symbol < 0 || ![columns.quantity, columns.averageCost, columns.marketPrice, columns.marketValue, columns.pnl].some((index) => index >= 0)) {
         continue;
       }
-      recognizedPortfolioPages += 1;
+      pageHasRecognizedPortfolioTable = true;
       for (const row of table.slice(1)) {
         const cells = splitCells(row);
         const symbol = (cells[columns.symbol] ?? "").trim();
@@ -190,10 +191,11 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
         }
       }
     }
+    if (pageHasRecognizedPortfolioTable) recognizedPortfolioPages += 1;
   }
 
   const cash = parseCashRows(pages);
-  if (cash.conflict) warnings.push("مقادیر نقدی بین صفحات با هم تعارض دارند؛ مانده نقدی و ارزش کل محاسبه نشد.");
+  if (cash.conflict) warnings.push("مقدار یا واحد پول مانده نقدی بین صفحات متناقض یا نامشخص است؛ مانده نقدی و ارزش کل محاسبه نشد.");
   if (conflictingRows) warnings.push("برای یک یا چند نماد، ردیف‌های متناقض ثبت شده‌اند؛ این نمادها برای جمع ارزش پرتفوی کنار گذاشته شدند.");
   if (duplicateRows) warnings.push("ردیف‌های کاملاً تکراری شناسایی شدند و برای جلوگیری از دوباره‌شماری حذف شدند.");
   if (!recognizedPortfolioPages) warnings.push("جدول پرتفوی با سرستون‌های قابل‌شناسایی پیدا نشد.");
