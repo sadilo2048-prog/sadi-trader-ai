@@ -1,4 +1,4 @@
-import { analyzeAgahPortfolio } from "./agah-portfolio";
+import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
 import type { AgahPageSnapshot } from "./agah-data";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -35,12 +35,16 @@ assert(result.cashBalance === 1250000, "should parse explicitly labeled cash");
 assert(result.holdingsMarketValue === 6100000, "should sum explicit holding market values");
 assert(result.totalPortfolioValue === 7350000, "should sum holdings and cash only when both are known");
 assert(result.coverage.completeAccountScan === false, "user-guided captures must never claim a complete account scan");
+const summary = buildAgahPortfolioSummary(result);
+assert(summary.includes("ارزش کل") && summary.includes("تومان"), "summary should include the explicit total and currency");
 
 const incomplete = analyzeAgahPortfolio([{ ...portfolio, tables: [["نماد | تعداد", "فولاد | ۱٬۰۰۰"]] }]);
 assert(incomplete.holdings.length === 1, "should retain a holding with partial evidence");
 assert(incomplete.holdings[0].marketValue === null, "must not infer a missing market value");
 assert(incomplete.totalPortfolioValue === null, "must not invent a total when required values are missing");
 assert(incomplete.coverage.status === "partial", "must disclose partial evidence");
+const incompleteSummary = buildAgahPortfolioSummary(incomplete);
+assert(incompleteSummary.includes("نامشخص"), "summary must show missing financial values as unavailable");
 
 const mismatchedCurrency = analyzeAgahPortfolio([portfolio, { ...cash, text: "واحد مبالغ: ریال" }]);
 assert(mismatchedCurrency.totalPortfolioValue === null, "must not add portfolio and cash values with mismatched currency units");
