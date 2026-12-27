@@ -37,9 +37,8 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
             seenRows.add(row);
             const cells = Array.from(row.querySelectorAll(cellSelector))
               .filter(visible)
-              .map((cell) => clean(cell.innerText || cell.textContent))
-              .filter(Boolean);
-            const rowText = cells.length ? cells.join(" | ") : clean(row.innerText || row.textContent);
+              .map((cell) => clean(cell.innerText || cell.textContent));
+            const rowText = cells.some(Boolean) ? cells.join(" | ") : clean(row.innerText || row.textContent);
             if (rowText) rows.push(rowText.slice(0, 1000));
             if (rows.length >= ${maxRows}) break;
           }
