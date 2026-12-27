@@ -1,5 +1,7 @@
 import type { AgahPageSnapshot } from "./agah-data";
 
+export type AgahCurrencyUnit = "rial" | "toman" | null;
+
 export type AgahPortfolioHolding = {
   symbol: string;
   quantity: number | null;
@@ -7,6 +9,7 @@ export type AgahPortfolioHolding = {
   marketPrice: number | null;
   marketValue: number | null;
   pnl: number | null;
+  currencyUnit: AgahCurrencyUnit;
   sourcePage: string;
   capturedAt: string;
 };
@@ -16,6 +19,9 @@ export type AgahPortfolioAnalysis = {
   cashBalance: number | null;
   holdingsMarketValue: number | null;
   totalPortfolioValue: number | null;
+  holdingsCurrencyUnit: AgahCurrencyUnit;
+  cashCurrencyUnit: AgahCurrencyUnit;
+  totalCurrencyUnit: AgahCurrencyUnit;
   coverage: {
     status: "unavailable" | "partial" | "structured";
     capturedPages: number;
@@ -80,6 +86,14 @@ export function parseAgahFinancialNumber(value: string | null | undefined): numb
   return parenthesized ? -Math.abs(parsed) : parsed;
 }
 
+function detectCurrencyUnit(page: AgahPageSnapshot): AgahCurrencyUnit {
+  const evidence = normalizeText(`${page.title} ${page.text} ${page.tables.flat().join(" ")}`);
+  const hasToman = evidence.includes("تومان");
+  const hasRial = evidence.includes("ریال");
+  if (hasToman === hasRial) return null;
+  return hasToman ? "toman" : "rial";
+}
+
 function splitCells(row: string): string[] {
   return row.split("|").map((cell) => cell.trim());
 }
@@ -97,11 +111,12 @@ function sameHolding(a: AgahPortfolioHolding, b: AgahPortfolioHolding): boolean 
     a.averageCost === b.averageCost &&
     a.marketPrice === b.marketPrice &&
     a.marketValue === b.marketValue &&
-    a.pnl === b.pnl;
+    a.pnl === b.pnl &&
+    a.currencyUnit === b.currencyUnit;
 }
 
-function parseCashRows(pages: AgahPageSnapshot[]): { balance: number | null; rows: number; conflict: boolean } {
-  const observations: number[] = [];
+function parseCashRows(pages: AgahPageSnapshot[]): { balance: number | null; unit: AgahCurrencyUnit; rows: number; conflict: boolean } {
+  const observations: Array<{ value: number; unit: AgahCurrencyUnit }> = [];
   for (const page of pages) {
     for (const table of page.tables) {
       if (table.length < 2) continue;
@@ -114,14 +129,14 @@ function parseCashRows(pages: AgahPageSnapshot[]): { balance: number | null; row
         const amount = amountColumn >= 0
           ? parseAgahFinancialNumber(cells[amountColumn])
           : parseAgahFinancialNumber(cells.slice(1).reverse().find((cell) => parseAgahFinancialNumber(cell) !== null));
-        if (amount !== null) observations.push(amount);
+        if (amount !== null) observations.push({ value: amount, unit: detectCurrencyUnit(page) });
       }
     }
   }
-  if (!observations.length) return { balance: null, rows: 0, conflict: false };
+  if (!observations.length) return { balance: null, unit: null, rows: 0, conflict: false };
   const first = observations[0];
-  const conflict = observations.some((value) => value !== first);
-  return { balance: conflict ? null : first, rows: observations.length, conflict };
+  const conflict = observations.some((item) => item.value !== first.value || item.unit !== first.unit || item.unit === null);
+  return { balance: conflict ? null : first.value, unit: conflict ? null : first.unit, rows: observations.length, conflict };
 }
 
 export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAnalysis {
@@ -159,6 +174,7 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
           marketPrice: columns.marketPrice >= 0 ? parseAgahFinancialNumber(cells[columns.marketPrice]) : null,
           marketValue: columns.marketValue >= 0 ? parseAgahFinancialNumber(cells[columns.marketValue]) : null,
           pnl: columns.pnl >= 0 ? parseAgahFinancialNumber(cells[columns.pnl]) : null,
+          currencyUnit: detectCurrencyUnit(page),
           sourcePage: page.title,
           capturedAt: page.capturedAt,
         };
@@ -187,14 +203,23 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
   const holdings = [...bySymbol.values()].map((holding) =>
     conflictingSymbols.has(holding.symbol) ? { ...holding, marketValue: null } : holding,
   );
+  const holdingUnits = new Set(holdings.map((holding) => holding.currencyUnit));
+  const holdingsCurrencyUnit: AgahCurrencyUnit = holdingUnits.size === 1 && !holdingUnits.has(null)
+    ? [...holdingUnits][0] as AgahCurrencyUnit
+    : null;
   const allHoldingValuesKnown = holdings.length > 0 &&
     holdings.every((holding) => holding.marketValue !== null) &&
-    conflictingRows === 0;
+    conflictingRows === 0 && holdingsCurrencyUnit !== null;
   const holdingsMarketValue = allHoldingValuesKnown
     ? holdings.reduce((sum, holding) => sum + (holding.marketValue ?? 0), 0)
     : null;
   const cashBalance = cash.conflict ? null : cash.balance;
-  const totalPortfolioValue = holdingsMarketValue !== null && cashBalance !== null
+  const cashCurrencyUnit = cash.conflict ? null : cash.unit;
+  const currencyCompatible = holdingsCurrencyUnit !== null && cashCurrencyUnit !== null && holdingsCurrencyUnit === cashCurrencyUnit;
+  if (holdings.length && holdingsCurrencyUnit === null) warnings.push("واحد پول ارزش دارایی‌ها مشخص یا یکسان نیست؛ جمع ارزش دارایی‌ها محاسبه نشد.");
+  if (cashBalance !== null && cashCurrencyUnit === null) warnings.push("واحد پول مانده نقدی مشخص نیست.");
+  if (holdingsCurrencyUnit !== null && cashCurrencyUnit !== null && !currencyCompatible) warnings.push("واحد پول دارایی‌ها و موجودی نقد یکسان نیست؛ ارزش کل محاسبه نشد.");
+  const totalPortfolioValue = holdingsMarketValue !== null && cashBalance !== null && currencyCompatible
     ? holdingsMarketValue + cashBalance
     : null;
   const status: AgahPortfolioAnalysis["coverage"]["status"] =
@@ -207,6 +232,9 @@ export function analyzeAgahPortfolio(pages: AgahPageSnapshot[]): AgahPortfolioAn
     cashBalance,
     holdingsMarketValue,
     totalPortfolioValue,
+    holdingsCurrencyUnit,
+    cashCurrencyUnit,
+    totalCurrencyUnit: totalPortfolioValue !== null ? holdingsCurrencyUnit : null,
     coverage: {
       status,
       capturedPages: pages.length,
