@@ -103,3 +103,19 @@ Prototype branch head at this snapshot: `41e62e06dd5dba7dc45081d051d3f4c756f8692
 - Android native smoke run 52127578051 includes the updated smoke trigger paths and Agah code. Dependency installation completed and Gradle debug APK compilation was still running at the last check.
 - PR #11 remains open, Draft, and unmerged.
 - No APK download link should be shown until the release workflow uploads a real artifact.
+
+
+## نسخه ۰٫۷٫۴ — نتیجه نهایی ساخت و اعتبارسنجی CI، 2026-12-28
+
+- نسخه برنامه: `0.7.4`; Android versionCode: `26`; package version و release notes نیز با همین نسخه همسان‌اند.
+- Release APK workflow: run [52127524573](https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52127524573), نتیجه نهایی `success`.
+- مراحل موفق شامل typecheck و mobile verification tests پیش از بسته‌بندی، تولید و بررسی build identity، Expo Android prebuild، Gradle release APK build، تأیید وجود APK و بارگذاری artifact است.
+- Android native smoke: run [52127578051](https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52127578051), نتیجه نهایی `success`; تولید پروژه native، کامپایل debug APK و بررسی وجود آن موفق‌اند.
+- Backend tests و mobile typecheck: run [52127600991](https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52127600991), هر دو موفق.
+- Artifact: `sadi-trader-ai-standalone-apk`, ID `17984445978`, حجم ZIP برابر 92,591,020 bytes، انقضا 2027-01-10.
+- Artifact از commit `edbb53e19354e41f05aec39e31f6ccb9ec5e0ba0) ساخته شده است. مقایسه با head فعلی PR، `3ce4c0f192945c0c1b03780099bea210e3b0599f)، سه commit جلوتر را نشان می‌دهد که فقط `.github/workflows/android-native-smoke.yml` و همین سند پروژه را تغییر داده‌اند؛ فایل‌های اپ، نسخه و extractor در این سه commit تغییر نکرده‌اند.
+- فایل APK پس از دریافت در محیط بررسی باز و صحت ZIP تأیید شد. حجم فایل `app-release.apk` برابر 210,265,536 bytes است. SHA-256: `e041e7dbd32a6c71dfb90c2f523952a6b070790fe2911536c2313238d0e69888`. ABIهای موجود در APK: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
+- شاخه پشتیبان پیش از ثبت این نتیجه: `backup/pre-0.7.4-build-verification-2026-12-28`، دقیقاً برابر با head شاخه توسعه در commit `3ce4c0f192945c0c1b03780099bea210e3b0599f).
+- SHA شاخه `main` هنگام بررسی: `fb4a35a5812cd8643dd4a0d11e91599c4c560d94`; تغییری در main انجام نشده است.
+- PR #11 همچنان Draft و ادغام‌نشده است.
+- محدودیت: موفقیت CI و Native smoke به‌معنی اجرای واقعی روی گوشی کاربر نیست. نصب، بازشدن برنامه، ورود آگاه و پیمایش/استخراج واقعی صفحات هنوز باید روی دستگاه آزمایش شود. اسکن کامل حساب یا تازگی داده‌ها تأیید نشده است.
