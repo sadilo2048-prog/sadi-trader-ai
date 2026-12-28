@@ -23,6 +23,12 @@ assert(two.length === 2, "second URL should append");
 const refreshed = upsertAgahSnapshot(two, page("https://online.agah.com/portfolio#top", "پرتفوی تازه"));
 assert(refreshed.length === 2, "same URL with hash should update, not duplicate");
 assert(refreshed[0].title === "پرتفوی تازه", "same URL should refresh page metadata");
+const repeatedClock = upsertAgahSnapshot([first], {
+  ...first,
+  capturedAt: "2026-12-23T10:01:00.000Z",
+  text: "اطلاعات قابل مشاهده با ساعت تازه",
+});
+assert(repeatedClock[0].text === "اطلاعات قابل مشاهده با ساعت تازه", "same-page text should use the latest capture instead of concatenating repeated full-page dumps");
 
 const scrollFirst: AgahPageSnapshot = {
   ...first,
@@ -73,4 +79,8 @@ assert(extractionScript.includes("seenRows"), "extractor should deduplicate rows
 assert(extractionScript.includes("cells.some(Boolean)"), "extractor should skip only rows that contain no cell values");
 assert(!extractionScript.includes(".filter(Boolean)"), "extractor must preserve empty cell positions for correct column mapping");
 assert(extractionScript.includes("SADI_AGAH_VISIBLE_PAGE"), "extractor should preserve the mobile message contract");
+assert(extractionScript.includes("menuCandidates"), "extractor should inspect explicitly marked navigation menu controls");
+assert(extractionScript.includes("control.click()"), "extractor should expand collapsed navigation menus only");
+assert(extractionScript.includes("[data-href]"), "extractor should recognize visible route links exposed through data attributes");
+assert(extractionScript.includes("blocked.test(label)"), "extractor should exclude visible trade/action links");
 console.log("Agah DOM extraction tests passed");

@@ -11,6 +11,12 @@ on:
       - "mobile/tsetmc-client.ts"
       - "mobile/codal-client.ts"
       - "mobile/App.tsx"
+      - "mobile/AgahBrowser.tsx"
+      - "mobile/agah-dom-extractor.ts"
+      - "mobile/agah-data.ts"
+      - "mobile/agah-portfolio.ts"
+      - "mobile/agah-data.test.ts"
+      - "mobile/agah-portfolio.test.ts"
       - ".github/workflows/android-native-smoke.yml"
   workflow_dispatch:
 
