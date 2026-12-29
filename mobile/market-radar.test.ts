@@ -1,4 +1,5 @@
 import { assessTradingOpportunity, filterMarketAttention, rankMarketAttention } from "./market-radar";
+import "./opportunity-engine.test";
 import { normalizeMarketWatchRows } from "./marketwatch";
 
 function assert(condition: boolean, message: string): void {
