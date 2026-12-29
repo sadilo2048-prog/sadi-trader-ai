@@ -342,6 +342,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           {modelStatus?.loaded ? "مدل Qwen3 فعال است؛ تفسیر بر اساس payload همین اجرای پایش." : modelStatus?.downloaded ? "مدل دانلود شده و برای تحلیل زبانی باید بارگذاری شود." : `مدل ${OFFLINE_MODEL.sizeLabel} هنوز دانلود نشده است.`}
         </Text>
         {offlineAnswer ? <Text style={styles.aiText}>{offlineAnswer}</Text> : null}
+        <Text style={styles.meta}>{(() => { const d = getOfflineInferenceDiagnostics(); return `وضعیت استنتاج: ${d.status} · زمان: ${d.elapsedMs === null ? "—" : `${d.elapsedMs} ms`} · توکن callback: ${d.callbackTokenCount} · توکن خروجی: ${d.generatedTokenCount ?? "—"}`; })()}</Text>
         {modelBusy ? <Text style={styles.meta}>آماده‌سازی مدل: {modelProgress}%</Text> : null}
         {!modelStatus?.loaded ? (
           <TouchableOpacity disabled={modelBusy} onPress={() => { void activateModel(); }} style={[styles.button, modelBusy && styles.disabledButton]}>
