@@ -131,7 +131,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         "",
         "Codal watchlist scan:",
         ...nextCodalEvidence.map((item) => `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, 3).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${item.error ? ` · ${item.error}` : ""}`),
-      ].join("\\n");
+      ].join("\n");
       const baseEvidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
       const evidence: AssistantEvidence = {
         ...baseEvidence,
