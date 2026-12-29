@@ -40,7 +40,7 @@ async function run() {
   assert(ready.status === "ready", "well-formed named market rows should be ready when there are no ticker collisions");
   assert(ready.recordCount === 3 && ready.symbolCount === 2, "record and symbol counts must be reported separately");
   assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 2, "only exact duplicate rows should be removed");
-  assert(ready.timestampEvidence.candidateUnverified === 1, "source event time must remain an unverified candidate");
+  assert(ready.timestampEvidence.candidateUnverified === 2, "both original and safely cross-checked source event times remain unverified candidates");
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
   assert(ready.timestampEvidence.dailyAllMatched === 2, "daily-all endpoint must match instruments by unique code");
