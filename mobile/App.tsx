@@ -2564,6 +2564,34 @@ export default function App() {
 
             <View style={styles.card}>
               <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>رادار پایش فملی</Text>
+                <Text style={styles.status}>{fmliHistory.length} snapshot</Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => setFmliMonitoring((enabled) => !enabled)}
+                style={[styles.button, fmliMonitoring && styles.buttonDisabled]}
+              >
+                <Text style={styles.buttonText}>{fmliMonitoring ? "توقف پایش خودکار فملی" : "شروع پایش خودکار فملی"}</Text>
+              </TouchableOpacity>
+              <Text style={styles.detail}>{fmliMonitorStatus}</Text>
+              <Text style={styles.detail}>
+                تغییر قیمت نسبت به دریافت قبلی: {fmliAssessment.priceChangePct === null ? "ناموجود" : `${formatMarketNumber(fmliAssessment.priceChangePct)}٪`}
+                {" · "}افزایش حجم: {fmliAssessment.volumeDelta === null ? "ناموجود" : formatMarketNumber(fmliAssessment.volumeDelta)}
+              </Text>
+              {fmliAssessment.alerts.length ? fmliAssessment.alerts.map((alert, index) => (
+                <Text key={index} style={styles.warningText}>• {alert}</Text>
+              )) : <Text style={styles.detail}>در snapshotهای ذخیره‌شده هشدار آستانه‌ای تازه‌ای شناسایی نشده است.</Text>}
+              <Text style={styles.warningText}>
+                هر ۵ دقیقه فقط هنگام فعال‌بودن برنامه دریافت می‌شود. داده این منبع تفکیک حقیقی/حقوقی ندارد؛ ورود و خروج خالص پول حقیقی قابل محاسبه نیست. timestamp منبع نیز تأیید نشده است. این هشدارها سیگنال معامله نیستند.
+              </Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setFmliHistory([])} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>پاک‌کردن تاریخچه محلی فملی</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>نمادهای ذخیره‌شده</Text>
                 <Text style={styles.status}>{watchlist.length} نماد</Text>
               </View>
