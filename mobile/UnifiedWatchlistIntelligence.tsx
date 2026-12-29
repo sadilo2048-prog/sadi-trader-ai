@@ -250,6 +250,11 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   };
 
   const copyFullReport = async () => {
+    const inference = getOfflineInferenceDiagnostics();
+    if (inference.status === "running") {
+      setCopyStatus("دستیار آفلاین هنوز در حال تولید پاسخ است؛ پس از پایان استنتاج دوباره گزارش کامل را کپی کنید.");
+      return;
+    }
     const text = [
       reportText,
       "",
