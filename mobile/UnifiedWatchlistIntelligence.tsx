@@ -15,6 +15,7 @@ import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
 import {
   askOfflineAssistant,
+  getOfflineInferenceDiagnostics,
   downloadOfflineModel,
   getOfflineModelStatus,
   loadOfflineModel,
@@ -258,6 +259,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       `وضعیت snapshot: ${snapshot?.status ?? "ناموجود"}`,
       `آخرین دریافت اصلی: ${snapshot?.receivedAt ?? "ناموجود"}`,
       `وضعیت مدل: ${modelStatus?.loaded ? "loaded" : modelStatus?.downloaded ? "downloaded_not_loaded" : "not_downloaded"}`,
+      `تشخیص استنتاج: ${JSON.stringify(getOfflineInferenceDiagnostics())}`,
       "هیچ سفارش معاملاتی ثبت، ویرایش یا لغو نشده است.",
     ].join("\n");
     try {
