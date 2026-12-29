@@ -164,6 +164,7 @@ export async function fetchMarketSnapshot(
       missing: rows.filter((row) => row.sourceTimestampStatus === "not_provided").length,
       verified: 0 as const,
     };
+    const timeOnlyRows = rows.filter((row) => row.sourceEventDate === null && row.sourceEventTime !== null).length;
     const status: MarketSnapshotStatus = namedRows.length
       ? ambiguousSymbolGroups > 0 || namedRows.length < Math.max(1, Math.ceil(deduplicated.rows.length * 0.8))
         ? "partial"
@@ -190,6 +191,7 @@ export async function fetchMarketSnapshot(
         "دریافت مستقیم روی گوشی انجام شده است؛ این مسیر به API Key یا سرور اختصاصی برنامه نیاز ندارد.",
         "زمان دریافت گوشی با زمان ثبت‌شده در منبع تفاوت دارد و جایگزین آن نیست.",
         `زمان نامزدِ تأییدنشده: ${timestampEvidence.candidateUnverified}؛ زمان نامعتبر: ${timestampEvidence.invalid}؛ زمان مفقود: ${timestampEvidence.missing}.`,
+        `برای ${timeOnlyRows} ردیف فقط ساعت رویداد دیده شد و تاریخ منبع صفر/ناموجود بود؛ این ساعت به timestamp کامل تبدیل نمی‌شود.`,
         "هیچ timestamp منبع در این مرحله به‌طور مستقل تأیید نشده است؛ تازگی بازار نامشخص می‌ماند.",
         `ردیف تکراری کاملاً یکسان حذف‌شده: ${deduplicated.removed}؛ گروه نمادهای چندردیفی/مبهم: ${ambiguousSymbolGroups}.`,
         "پردازش و نرمال‌سازی در حافظه گوشی انجام می‌شود؛ هیچ payload به سرور SADI ارسال نمی‌شود.",
