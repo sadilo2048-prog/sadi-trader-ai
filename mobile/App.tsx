@@ -37,7 +37,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.8";
+const APP_VERSION = "0.7.9";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
