@@ -12,6 +12,33 @@ export const OFFLINE_MODEL = {
   license: "Apache-2.0",
 } as const;
 
+export type OfflineInferenceDiagnostics = {
+  status: "not_run" | "running" | "success" | "empty_output" | "error";
+  startedAt: string | null;
+  elapsedMs: number | null;
+  promptChars: number;
+  callbackTokenCount: number;
+  generatedTokenCount: number | null;
+  resultTextChars: number;
+  resultContentChars: number;
+  contextFull: boolean | null;
+  interrupted: boolean | null;
+  stoppedEos: boolean | null;
+  stoppedLimit: number | null;
+  error: string | null;
+};
+
+let lastInferenceDiagnostics: OfflineInferenceDiagnostics = {
+  status: "not_run", startedAt: null, elapsedMs: null, promptChars: 0,
+  callbackTokenCount: 0, generatedTokenCount: null, resultTextChars: 0,
+  resultContentChars: 0, contextFull: null, interrupted: null,
+  stoppedEos: null, stoppedLimit: null, error: null,
+};
+
+export function getOfflineInferenceDiagnostics(): OfflineInferenceDiagnostics {
+  return { ...lastInferenceDiagnostics };
+}
+
 export type OfflineModelStatus = {
   downloaded: boolean;
   sizeBytes: number | null;
@@ -136,33 +163,48 @@ export async function askOfflineAssistant(
 ): Promise<string> {
   if (!modelContext) throw new Error("مدل آفلاین بارگذاری نشده است.");
   const messages = buildMarketAssistantMessages(question, evidence);
+  const promptChars = messages.reduce((total, message) => total + message.content.length, 0);
+  const started = Date.now();
+  let callbackTokenCount = 0;
+  lastInferenceDiagnostics = {
+    status: "running", startedAt: new Date(started).toISOString(), elapsedMs: null,
+    promptChars, callbackTokenCount: 0, generatedTokenCount: null, resultTextChars: 0,
+    resultContentChars: 0, contextFull: null, interrupted: null, stoppedEos: null,
+    stoppedLimit: null, error: null,
+  };
   let streamedText = "";
-  const result = await modelContext.completion({
-    messages,
-    n_predict: 512,
-    temperature: 0.2,
-    top_p: 0.85,
-    top_k: 30,
-    penalty_repeat: 1.08,
-    enable_thinking: false,
-    chat_template_kwargs: { enable_thinking: false },
-    reasoning_format: "none",
-    force_pure_content: true,
-    jinja: true,
-  }, (data) => {
-    const token = typeof data.token === "string" ? data.token : "";
-    if (token) {
-      streamedText += token;
-      onToken?.(token);
+  try {
+    const result = await modelContext.completion({
+      messages, n_predict: 512, temperature: 0.2, top_p: 0.85, top_k: 30,
+      penalty_repeat: 1.08, enable_thinking: false,
+      chat_template_kwargs: { enable_thinking: false }, reasoning_format: "none",
+      force_pure_content: true, jinja: true,
+    }, (data) => {
+      const token = typeof data.token === "string" ? data.token : "";
+      if (token) { callbackTokenCount += 1; streamedText += token; onToken?.(token); }
+    });
+    // Prefer parser-filtered content so Qwen reasoning tokens are not surfaced as the answer.
+    const answer = (result.content || result.text || streamedText).trim();
+    lastInferenceDiagnostics = {
+      status: answer ? "success" : "empty_output",
+      startedAt: new Date(started).toISOString(), elapsedMs: Date.now() - started, promptChars,
+      callbackTokenCount,
+      generatedTokenCount: Number.isFinite(result.tokens_predicted) ? result.tokens_predicted : null,
+      resultTextChars: result.text?.length ?? 0, resultContentChars: result.content?.length ?? 0,
+      contextFull: result.context_full, interrupted: result.interrupted,
+      stoppedEos: result.stopped_eos, stoppedLimit: result.stopped_limit,
+      error: answer ? null : "موتور completion اجرا شد اما content/text/callback خروجی قابل‌نمایش نداشت.",
+    };
+    if (!answer) {
+      throw new Error(`استنتاج اجرا شد اما پاسخ خالی بود؛ callback=${callbackTokenCount}، tokens_predicted=${result.tokens_predicted ?? "نامشخص"}، context_full=${result.context_full}، interrupted=${result.interrupted}، stopped_eos=${result.stopped_eos}، stopped_limit=${result.stopped_limit}.`);
     }
-  });
-  const answer = (result.text || streamedText).trim();
-  if (!answer) {
-    throw new Error("مدل بارگذاری شده اما هیچ متن قابل‌نمایشی تولید نکرد. callback نیز توکنی برنگرداند؛ احتمال ناسازگاری قالب گفت‌وگو یا توقف زودهنگام موتور وجود دارد.");
+    return answer;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "خطای نامشخص در موتور llama.cpp.";
+    lastInferenceDiagnostics = { ...lastInferenceDiagnostics, status: "error", elapsedMs: Date.now() - started, callbackTokenCount, error: message };
+    throw error;
   }
-  return answer;
 }
-
 export async function unloadOfflineModel(): Promise<void> {
   if (!modelContext) return;
   const current = modelContext;
