@@ -72,6 +72,25 @@ async function run() {
   });
   assert(detailReads === 1 && withDetail[0].details[0]?.tables.length === 1, "latest Codal report tables must be fetched and retained per symbol");
 
+  let detailCapReads = 0;
+  const manySymbols = await fetchCodalWatchlist(
+    ["1", "2", "3", "4", "5", "6", "7"],
+    async (symbol) => ({
+      status: "ok", symbol, total: 1, page: 1,
+      letters: [{
+        tracingNo: Number(symbol), symbol, company: "نمونه", title: "اطلاعیه",
+        sentAt: "1405/10/09", publishedAt: null, letterCode: "ن-۳۰",
+        url: "https://www.codal.ir/", pdfUrl: null, excelUrl: null,
+        hasHtml: true, hasAttachment: false, underSupervision: false,
+      }],
+      receivedAt: "now", error: null,
+    }),
+    20,
+    async () => { detailCapReads += 1; return null; },
+  );
+  assert(detailCapReads === 6 && manySymbols[6].detailError?.includes("6 نماد اول"), "latest full Codal details must be capped while all symbol notice metadata remains available");
+  assert(manySymbols.length === 7 && manySymbols.every((item) => item.status === "ok"), "Codal notice metadata must still cover every selected symbol");
+
   const capped = await fetchCodalWatchlist(["A", "B", "C"], async (symbol) => ({
     status: "ok", symbol, total: 0, page: 1, letters: [], receivedAt: "now", error: null,
   }), 2);
