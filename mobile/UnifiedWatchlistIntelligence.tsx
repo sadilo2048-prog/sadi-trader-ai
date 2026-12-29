@@ -10,6 +10,8 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import { fetchMarketSnapshot, type MarketSnapshot } from "./market-data-pipeline";
+import { fetchCodalWatchlist, fetchTsetmcMarketOverview, type CodalWatchlistEvidence, type MarketOverviewSnapshot } from "./market-intelligence-sources";
+import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { buildOpportunityResearch } from "./opportunity-engine";
 import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
@@ -67,6 +69,8 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   const [modelProgress, setModelProgress] = useState(0);
   const [copyStatus, setCopyStatus] = useState("");
   const [reportText, setReportText] = useState("");
+  const [marketOverview, setMarketOverview] = useState<MarketOverviewSnapshot | null>(null);
+  const [codalEvidence, setCodalEvidence] = useState<CodalWatchlistEvidence[]>([]);
 
   watchlistRef.current = watchlist;
   historiesRef.current = histories;
@@ -85,7 +89,12 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
     setAnalysisError("");
     setAnalysisStatus("در حال دریافت داده آنلاین بازار...");
     try {
-      const networkSnapshot = await fetchMarketSnapshot();
+      const [networkSnapshot, nextMarketOverview] = await Promise.all([fetchMarketSnapshot(), fetchTsetmcMarketOverview()]);
+      const nextCodalEvidence = await fetchCodalWatchlist(symbols);
+      if (mountedRef.current) {
+        setMarketOverview(nextMarketOverview);
+        setCodalEvidence(nextCodalEvidence);
+      }
       let effectiveSnapshot = networkSnapshot;
       if (networkSnapshot.status !== "unavailable" && networkSnapshot.rows.length > 0) {
         await AsyncStorage.setItem(SNAPSHOT_CACHE_KEY, JSON.stringify(networkSnapshot)).catch(() => undefined);
@@ -114,8 +123,36 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         effectiveSnapshot.error ? [] : effectiveSnapshot.rows,
       );
       setItems(nextItems);
-      const deterministicReport = buildUnifiedWatchlistReport(effectiveSnapshot, nextItems);
-      const evidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
+      const deterministicReport = [
+        buildUnifiedWatchlistReport(effectiveSnapshot, nextItems),
+        "",
+        "TSETMC MarketOverall:",
+        `وضعیت: ${nextMarketOverview.status} · شاخص کل: ${nextMarketOverview.indexLastValue ?? "ناموجود"} · تغییر: ${nextMarketOverview.indexChange ?? "ناموجود"} · شاخص هم‌وزن: ${nextMarketOverview.equalWeightIndexLastValue ?? "ناموجود"} · ارزش بازار: ${nextMarketOverview.marketValue ?? "ناموجود"} · تازگی: نامشخص`,
+        "",
+        "Codal watchlist scan:",
+        ...nextCodalEvidence.map((item) => `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, 3).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${item.error ? ` · ${item.error}` : ""}`),
+      ].join("\\n");
+      const baseEvidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
+      const evidence: AssistantEvidence = {
+        ...baseEvidence,
+        sourceObservations: [
+          ...baseEvidence.sourceObservations,
+          { source: "TSETMC MarketOverall", receivedAt: nextMarketOverview.receivedAt, sourceTimestamp: nextMarketOverview.sourceTimestampCandidate, identityVerified: false, status: nextMarketOverview.status },
+          ...nextCodalEvidence.map((item) => ({ source: `Codal ${item.symbol}`, receivedAt: item.receivedAt, sourceTimestamp: null, identityVerified: false, status: `${item.status}: ${item.total} notices` })),
+        ],
+        marketFeatures: [
+          ...(baseEvidence.marketFeatures ?? []),
+          { marketOverview: nextMarketOverview },
+          { codalCoverage: { requested: symbols.length, scanned: nextCodalEvidence.filter((item) => item.status !== "skipped").length, skipped: nextCodalEvidence.filter((item) => item.status === "skipped").length }, codalBySymbol: nextCodalEvidence.map((item) => ({ symbol: item.symbol, status: item.status, total: item.total, notices: item.letters.slice(0, 5).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url })) })) },
+        ],
+        codalReports: nextCodalEvidence.flatMap((item) => item.letters.slice(0, 5).map((letter) => ({ symbol: item.symbol, tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml }))),
+        limitations: [
+          ...baseEvidence.limitations,
+          `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
+          ...nextCodalEvidence.filter((item) => item.status !== "ok").map((item) => `کدال ${item.symbol}: ${item.status}${item.error ? ` · ${item.error}` : ""}`),
+          "اسکن خودکار کدال در این مرحله فراداده اطلاعیه‌ها را برای همه نمادهای انتخاب‌شده می‌گیرد؛ متن و جداول کامل هر گزارش فقط در مرحله خواندن جزئیات دریافت می‌شود.",
+        ],
+      };
       setReportText(deterministicReport);
 
       setAnalysisStatus(
