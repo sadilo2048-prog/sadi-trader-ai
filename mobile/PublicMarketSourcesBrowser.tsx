@@ -21,6 +21,7 @@ const SOURCES: Record<SourceId, { label: string; url: string; description: strin
 export default function PublicMarketSourcesBrowser() {
   const [selected, setSelected] = useState<SourceId>("tsetmc");
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState("");
 
   const source = SOURCES[selected];
@@ -49,7 +50,7 @@ export default function PublicMarketSourcesBrowser() {
           onPress={() => {
             setLoading(true);
             setError("");
-            setSelected((value) => value);
+            setReloadKey((value) => value + 1);
           }}
           style={styles.reloadButton}
         >
@@ -67,7 +68,7 @@ export default function PublicMarketSourcesBrowser() {
           </View>
         ) : null}
         <WebView
-          key={selected}
+          key={`${selected}-${reloadKey}`}
           source={{ uri: source.url }}
           style={styles.web}
           originWhitelist={["https://*"]}
