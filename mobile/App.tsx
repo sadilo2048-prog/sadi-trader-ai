@@ -1682,7 +1682,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (activeTab !== "symbols" || marketRows.length > 0) return;
+    if ((activeTab !== "symbols" && activeTab !== "radar") || marketRows.length > 0) return;
     let cancelled = false;
     setSymbolsLoading(true);
     setSymbolsLoadError("");
@@ -2359,6 +2359,12 @@ export default function App() {
                 <Text style={styles.radarStatusText}>{opportunityResearchItems.filter((item) => item.researchPriorityScore !== null).length} از {opportunityResearchItems.length} رتبه‌پذیر</Text>
               </View>
               <Text style={styles.detail}>امتیاز ۰ تا ۱۰۰ فقط اولویت بررسی نسبی در میان نمادهای منتخب است؛ پیش‌بینی سود یا توصیه خرید/فروش نیست.</Text>
+              {marketRows.length === 0 ? (
+                <Text style={styles.warningText}>{symbolsLoading ? "در حال دریافت snapshot بازار برای ارزیابی نمادها..." : symbolsLoadError || "برای محاسبه رتبه، snapshot بازار هنوز دریافت نشده است."}</Text>
+              ) : null}
+              <TouchableOpacity accessibilityRole="button" disabled={symbolsLoading} onPress={() => { setSymbolsLoadError(""); setSymbolsReloadKey((current) => current + 1); }} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>{symbolsLoading ? "در حال دریافت داده..." : "به‌روزرسانی داده ارزیابی"}</Text>
+              </TouchableOpacity>
               {opportunityResearchItems.map((item) => (
                 <View key={normalizeTickerSymbol(item.symbol)} style={styles.watchlistInsightCard}>
                   <View style={styles.watchlistInsightHeader}>
