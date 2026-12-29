@@ -131,7 +131,7 @@ export async function fetchMarketSnapshot(
         Accept: "application/json, text/plain, */*",
         "Cache-Control": "no-cache",
         Pragma: "no-cache",
-        "User-Agent": "SADI-TRADER-AI/0.7.2",
+        "User-Agent": "SADI-TRADER-AI/0.8.2",
         Referer: "https://www.tsetmc.com/",
       },
       signal: controller.signal,
