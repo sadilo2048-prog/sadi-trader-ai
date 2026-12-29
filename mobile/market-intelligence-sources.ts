@@ -85,7 +85,8 @@ export async function fetchTsetmcMarketOverview(
   fetcher: FetchLike = fetch,
   now: () => Date = () => new Date(),
 ): Promise<MarketOverviewSnapshot> {
-  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
   let httpStatus: number | null = null;
   try {
     const response = await fetcher(TSETMC_MARKET_OVERVIEW_ENDPOINT, {
@@ -97,6 +98,7 @@ export async function fetchTsetmcMarketOverview(
         "User-Agent": "SADI-TRADER-AI/0.8.2",
         Referer: "https://www.tsetmc.com/",
       },
+      signal: controller.signal,
     });
     httpStatus = response.status;
     const receivedAt = now().toISOString();
@@ -130,16 +132,16 @@ export async function fetchTsetmcMarketOverview(
       result.equalWeightIndexLastValue !== null || result.marketValue !== null || result.marketState !== null;
     return hasFields ? result : emptyOverview("schema_unrecognized", receivedAt, "ساختار پاسخ تغییر کرده یا فیلدهای شاخص موجود نیستند.", response.status);
   } catch (error) {
-    return emptyOverview("unavailable", now().toISOString(), error instanceof Error ? error.message : "خطای نامشخص شبکه.", httpStatus);
+    const message = error instanceof Error && error.name === "AbortError" ? "مهلت دریافت MarketOverall تمام شد." : error instanceof Error ? error.message : "خطای نامشخص شبکه.";
+    return emptyOverview("unavailable", now().toISOString(), message, httpStatus);
   } finally {
-    void started;
+    clearTimeout(timer);
   }
 }
 
 /**
- * Queries Codal sequentially to respect its public-service rate limits.
- * Search metadata is collected for every selected symbol; full report bodies remain
- * on-demand to avoid dozens of heavy document downloads during one radar refresh.
+ * Queries Codal sequentially to respect public-service rate limits. The five latest
+ * notice summaries and one latest report detail are collected for each selected symbol.
  */
 export async function fetchCodalWatchlist(
   symbols: string[],
