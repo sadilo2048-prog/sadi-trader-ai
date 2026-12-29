@@ -191,8 +191,13 @@ export async function fetchMarketSnapshot(
       dailyAllUnavailable = true;
     }
 
-    const enrichment = enrichMarketWatchTimestamps(rawRows, dailyAllRows);
-    const deduplicated = deduplicateExactRows(enrichment.rows);
+    const initialDeduplication = deduplicateExactRows(rawRows);
+    const enrichment = enrichMarketWatchTimestamps(initialDeduplication.rows, dailyAllRows);
+    const finalDeduplication = deduplicateExactRows(enrichment.rows);
+    const deduplicated = {
+      rows: finalDeduplication.rows,
+      removed: initialDeduplication.removed + finalDeduplication.removed,
+    };
     const rows = normalizeMarketWatchRows(deduplicated.rows);
     const namedRows = rows.filter((row) => row.symbol.length > 0);
     const groups = new Map<string, number>();
