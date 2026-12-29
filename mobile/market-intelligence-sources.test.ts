@@ -45,6 +45,33 @@ async function run() {
   assert(visited.join(",") === "فملی,وبملت", "Codal scan must deduplicate symbols and query sequentially");
   assert(codal.length === 2 && codal.every((item) => item.status === "ok"), "Codal evidence must be retained per symbol");
 
+  let detailReads = 0;
+  const withDetail = await fetchCodalWatchlist(["فملی"], async (symbol) => ({
+    status: "ok", symbol, total: 1, page: 1,
+    letters: [{
+      tracingNo: 123, symbol, company: "شرکت نمونه", title: "گزارش فعالیت ماهانه",
+      sentAt: "1405/10/09", publishedAt: null, letterCode: "ن-۳۰",
+      url: "https://www.codal.ir/Report/123", pdfUrl: null, excelUrl: null,
+      hasHtml: true, hasAttachment: false, underSupervision: false,
+    }],
+    receivedAt: "2026-12-29T10:00:00.000Z", error: null,
+  }), 20, async (tracingNo) => {
+    detailReads += 1;
+    assert(tracingNo === 123, "Codal detail lookup must use the exact tracing number");
+    return {
+      status: "ok", letter: {
+        tracingNo: 123, symbol: "فملی", company: "شرکت نمونه", title: "گزارش فعالیت ماهانه",
+        sentAt: "1405/10/09", publishedAt: null, letterCode: "ن-۳۰",
+        url: "https://www.codal.ir/Report/123", pdfUrl: null, excelUrl: null,
+        hasHtml: true, hasAttachment: false, underSupervision: false,
+      },
+      reportTitle: "گزارش فعالیت ماهانه", periodMonths: 1, periodEnd: "1405/09/30",
+      audited: false, unitNote: "میلیون ریال", sheets: [], tables: [{ title: "فروش", rows: ["مبلغ فروش"] }],
+      text: "متن گزارش", truncated: false, error: null,
+    };
+  });
+  assert(detailReads === 1 && withDetail[0].details[0]?.tables.length === 1, "latest Codal report tables must be fetched and retained per symbol");
+
   const capped = await fetchCodalWatchlist(["A", "B", "C"], async (symbol) => ({
     status: "ok", symbol, total: 0, page: 1, letters: [], receivedAt: "now", error: null,
   }), 2);
