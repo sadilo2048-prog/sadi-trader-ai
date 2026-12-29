@@ -2633,7 +2633,7 @@ export default function App() {
                   <Text style={styles.secondaryButtonText}>اعمال</Text>
                 </TouchableOpacity>
               </View>
-              <View style={styles.watchlistPreviewRow}>
+              <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
                 {[...new Set([FMLI_SYMBOL, ...watchlist, ...marketRows.slice(0, 14).map((row) => row.symbol)])].slice(0, 16).map((symbol) => (
                   <TouchableOpacity key={symbol} accessibilityRole="button" onPress={() => { setMonitorSymbol(symbol); setMonitorSymbolInput(symbol); }} style={styles.secondaryButton}>
                     <Text style={styles.secondaryButtonText}>{symbol}</Text>
@@ -3206,6 +3206,7 @@ const styles = StyleSheet.create({
   warningText: { color: "#d4b96d", textAlign: "right", fontSize: 11, lineHeight: 19 },
   sectionTitle: { color: "#f0d47a", fontSize: 24, fontWeight: "800", textAlign: "right" },
   watchlistInput: { minHeight: 50, borderWidth: 1, borderColor: "#5a4a27", borderRadius: 11, paddingHorizontal: 13, color: "#f0eadb", backgroundColor: "#0b0b0b", textAlign: "right" },
+  watchlistInputRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   watchlistRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#302d26" },
   watchlistInsightCard: { backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 13, padding: 12, gap: 9 },
   watchlistInsightHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 12 },
