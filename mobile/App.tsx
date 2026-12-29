@@ -11,6 +11,7 @@ import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
+import { assessFmliMonitor, buildFmliObservation, FMLI_MONITOR_INTERVAL_MS, FMLI_HISTORY_LIMIT, type FmliObservation } from "./fmli-monitor";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
@@ -21,6 +22,7 @@ import { assessIranMarketSession } from "./market-session";
 import { assessSnapshotRecency, buildIdentityCandidates, classifyMarketWatchInstrument, compareTseMarketWatch, summarizeSamplingTimestampEvidence, verifyInstrumentIdentity } from "./data-integrity";
 import {
   ActivityIndicator,
+  AppState,
   Dimensions,
   Modal,
   Platform,
@@ -34,7 +36,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.4";
+const APP_VERSION = "0.7.5";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -78,6 +80,7 @@ type AiPerformanceEvent = {
 };
 
 const AI_PERFORMANCE_STORAGE_KEY = "sadi.trader.ai.performance.v1";
+const FMLI_HISTORY_STORAGE_KEY = "sadi.trader.ai.fmli-history.v1";
 
 const TabNavigation = React.memo(function TabNavigation(props: {
   activeTab: AppTab;
@@ -1149,6 +1152,10 @@ export default function App() {
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
   const [watchlistRefreshing, setWatchlistRefreshing] = useState(false);
+  const [fmliMonitoring, setFmliMonitoring] = useState(false);
+  const [fmliHistory, setFmliHistory] = useState<FmliObservation[]>([]);
+  const [fmliHistoryLoaded, setFmliHistoryLoaded] = useState(false);
+  const [fmliMonitorStatus, setFmliMonitorStatus] = useState("پایش فملی خاموش است.");
   const [offlineModelStatus, setOfflineModelStatus] = useState<OfflineModelStatus | null>(null);
   const [offlineModelBusy, setOfflineModelBusy] = useState(false);
   const [offlineModelProgress, setOfflineModelProgress] = useState(0);
@@ -1180,6 +1187,7 @@ export default function App() {
   const pendingTabRef = useRef<{ from: AppTab; to: AppTab; at: number } | null>(null);
   const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null; layoutAt: number | null } | null>(null);
   const activeTabRef = useRef<AppTab>(activeTab);
+  const refreshWatchlistSnapshotRef = useRef<() => Promise<void>>(async () => {});
   activeTabRef.current = activeTab;
 
   const recordAiPerformanceEvent = useCallback((event: Omit<AiPerformanceEvent, "id" | "at">) => {
@@ -1749,6 +1757,13 @@ export default function App() {
       }
       setMarketRows(rows);
       setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
+      const observation = buildFmliObservation(rows, snapshot.receivedAt);
+      if (observation) {
+        setFmliHistory((previous) => [...previous.filter((item) => item.receivedAt !== observation.receivedAt), observation].slice(-FMLI_HISTORY_LIMIT));
+        setFmliMonitorStatus(`آخرین snapshot فملی ثبت شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}`);
+      } else {
+        setFmliMonitorStatus("فملی در داده فعلی پیدا نشد یا شناسه نماد مبهم است؛ این نوبت ثبت نشد.");
+      }
       setWatchlistStatus(
         `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
       );
@@ -1758,6 +1773,43 @@ export default function App() {
       setWatchlistRefreshing(false);
     }
   };
+
+  refreshWatchlistSnapshotRef.current = refreshWatchlistSnapshot;
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(FMLI_HISTORY_STORAGE_KEY).then((raw) => {
+      if (!mounted) return;
+      if (raw) {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) setFmliHistory(parsed.filter((item): item is FmliObservation => Boolean(item) && typeof item === "object" && typeof (item as FmliObservation).receivedAt === "string" && (item as FmliObservation).symbol === "فملی"));
+        } catch { setFmliMonitorStatus("تاریخچه ذخیره‌شده قابل خواندن نبود؛ پایش با snapshot جدید آغاز می‌شود."); }
+      }
+      setFmliHistoryLoaded(true);
+    }).catch(() => { if (mounted) { setFmliMonitorStatus("خواندن تاریخچه پایش ناموفق بود."); setFmliHistoryLoaded(true); } });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!fmliHistoryLoaded) return;
+    void AsyncStorage.setItem(FMLI_HISTORY_STORAGE_KEY, JSON.stringify(fmliHistory)).catch(() => setFmliMonitorStatus("ذخیره تاریخچه فملی ناموفق بود."));
+  }, [fmliHistory, fmliHistoryLoaded]);
+
+  useEffect(() => {
+    if (!fmliMonitoring) return;
+    const run = () => { if (AppState.currentState === "active") void refreshWatchlistSnapshotRef.current(); };
+    run();
+    const timer = setInterval(run, FMLI_MONITOR_INTERVAL_MS);
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") run(); });
+    setFmliMonitorStatus("پایش دوره‌ای فعال است؛ هر ۵ دقیقه هنگام بازبودن برنامه snapshot دریافت می‌شود.");
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [fmliMonitoring]);
+
+  const fmliAssessment = useMemo(() => {
+    const current = fmliHistory.length ? fmliHistory[fmliHistory.length - 1] : null;
+    return assessFmliMonitor(current, fmliHistory.slice(0, -1));
+  }, [fmliHistory]);
 
   const runPairedSampling = async () => {
     setSampling(true);
@@ -2508,6 +2560,34 @@ export default function App() {
                 <Text style={styles.buttonText}>افزودن به واچ‌لیست</Text>
               </TouchableOpacity>
               <Text style={styles.detail}>{watchlistLoaded ? watchlistStatus : "در حال بارگذاری فهرست..."}</Text>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>رادار پایش فملی</Text>
+                <Text style={styles.status}>{fmliHistory.length} snapshot</Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => setFmliMonitoring((enabled) => !enabled)}
+                style={[styles.button, fmliMonitoring && styles.buttonDisabled]}
+              >
+                <Text style={styles.buttonText}>{fmliMonitoring ? "توقف پایش خودکار فملی" : "شروع پایش خودکار فملی"}</Text>
+              </TouchableOpacity>
+              <Text style={styles.detail}>{fmliMonitorStatus}</Text>
+              <Text style={styles.detail}>
+                تغییر قیمت نسبت به دریافت قبلی: {fmliAssessment.priceChangePct === null ? "ناموجود" : `${formatMarketNumber(fmliAssessment.priceChangePct)}٪`}
+                {" · "}افزایش حجم: {fmliAssessment.volumeDelta === null ? "ناموجود" : formatMarketNumber(fmliAssessment.volumeDelta)}
+              </Text>
+              {fmliAssessment.alerts.length ? fmliAssessment.alerts.map((alert, index) => (
+                <Text key={index} style={styles.warningText}>• {alert}</Text>
+              )) : <Text style={styles.detail}>در snapshotهای ذخیره‌شده هشدار آستانه‌ای تازه‌ای شناسایی نشده است.</Text>}
+              <Text style={styles.warningText}>
+                هر ۵ دقیقه فقط هنگام فعال‌بودن برنامه دریافت می‌شود. داده این منبع تفکیک حقیقی/حقوقی ندارد؛ ورود و خروج خالص پول حقیقی قابل محاسبه نیست. timestamp منبع نیز تأیید نشده است. این هشدارها سیگنال معامله نیستند.
+              </Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setFmliHistory([])} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>پاک‌کردن تاریخچه محلی فملی</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.card}>
