@@ -1,5 +1,5 @@
 import {
-  appendUniqueObservation, assessFmliMonitor, assessSymbolMonitor, buildFmliObservation,
+  appendUniqueObservation, deduplicateObservationHistory, assessFmliMonitor, assessSymbolMonitor, buildFmliObservation,
   buildSymbolMonitorReport, buildSymbolObservation,
 } from "./fmli-monitor";
 import { normalizeMarketWatchRows } from "./marketwatch";
@@ -41,6 +41,7 @@ const duplicate = buildSymbolObservation([row("فولاد", 2550, 12000, 3060000
 assert(duplicate !== null, "duplicate fixture should be created");
 const deduped = appendUniqueObservation([steelFirst, steelNext], duplicate);
 assert(deduped.duplicate && deduped.history.length === 2, "identical snapshots within 90 seconds must be skipped");
+assert(deduplicateObservationHistory([steelFirst, steelNext, duplicate]).length === 2, "legacy history migration must remove existing near-identical snapshots");
 const laterStable = buildSymbolObservation([row("فولاد", 2550, 12000, 30600000)], "فولاد", "2026-12-29T06:10:30.000Z");
 assert(laterStable !== null && !appendUniqueObservation([steelFirst, steelNext], laterStable).duplicate, "unchanged later samples must remain as stability evidence");
 
