@@ -130,7 +130,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         `وضعیت: ${nextMarketOverview.status} · شاخص کل: ${nextMarketOverview.indexLastValue ?? "ناموجود"} · تغییر: ${nextMarketOverview.indexChange ?? "ناموجود"} · شاخص هم‌وزن: ${nextMarketOverview.equalWeightIndexLastValue ?? "ناموجود"} · ارزش بازار: ${nextMarketOverview.marketValue ?? "ناموجود"} · تازگی: نامشخص`,
         "",
         "Codal watchlist scan:",
-        ...nextCodalEvidence.map((item) => `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, 3).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${item.error ? ` · ${item.error}` : ""}`),
+        ...nextCodalEvidence.map((item) => `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, 3).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${item.details[0] ? ` · جزئیات: ${item.details[0].reportTitle || item.details[0].letter.title} · ${item.details[0].tables.length} جدول · ${item.details[0].unitNote || "واحد نامشخص"}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}${item.error ? ` · ${item.error}` : ""}`),
       ].join("\n");
       const baseEvidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
       const evidence: AssistantEvidence = {
@@ -145,12 +145,24 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           { marketOverview: nextMarketOverview },
           { codalCoverage: { requested: symbols.length, scanned: nextCodalEvidence.filter((item) => item.status !== "skipped").length, skipped: nextCodalEvidence.filter((item) => item.status === "skipped").length }, codalBySymbol: nextCodalEvidence.map((item) => ({ symbol: item.symbol, status: item.status, total: item.total, notices: item.letters.slice(0, 5).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url })) })) },
         ],
-        codalReports: nextCodalEvidence.flatMap((item) => item.letters.slice(0, 5).map((letter) => ({ symbol: item.symbol, tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml }))),
+        codalReports: nextCodalEvidence.map((item) => ({
+          symbol: item.symbol,
+          status: item.status,
+          totalNotices: item.total,
+          notices: item.letters.slice(0, 5).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml })),
+          latestReportDetails: item.details.slice(0, 1).map((detail) => ({
+            tracingNo: detail.letter.tracingNo, reportTitle: detail.reportTitle, periodMonths: detail.periodMonths,
+            periodEnd: detail.periodEnd, audited: detail.audited, unitNote: detail.unitNote,
+            tables: detail.tables.slice(0, 8).map((table) => ({ title: table.title, rows: table.rows.slice(0, 20) })),
+            text: detail.text?.slice(0, 10000) ?? null, truncated: detail.truncated, status: detail.status,
+          })),
+          detailError: item.detailError,
+        })),
         limitations: [
           ...baseEvidence.limitations,
           `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
-          ...nextCodalEvidence.filter((item) => item.status !== "ok").map((item) => `کدال ${item.symbol}: ${item.status}${item.error ? ` · ${item.error}` : ""}`),
-          "اسکن خودکار کدال در این مرحله فراداده اطلاعیه‌ها را برای همه نمادهای انتخاب‌شده می‌گیرد؛ متن و جداول کامل هر گزارش فقط در مرحله خواندن جزئیات دریافت می‌شود.",
+          ...nextCodalEvidence.filter((item) => item.status !== "ok" || item.detailError).map((item) => `کدال ${item.symbol}: ${item.status}${item.error ? ` · ${item.error}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}`),
+          "برای هر نماد، فراداده پنج اطلاعیه اخیر و در صورت دسترسی متن/جداول آخرین اطلاعیه دریافت می‌شود؛ پیوست‌های مستقل و همه صفحات تاریخی هنوز پوشش کامل ندارند.",
         ],
       };
       setReportText(deterministicReport);
@@ -353,6 +365,16 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
             {item.letters.slice(0, 2).map((letter) => (
               <Text key={letter.tracingNo} style={styles.detail}>• {letter.sentAt} · {letter.title}</Text>
             ))}
+            {item.details.slice(0, 1).map((detail) => (
+              <View key={detail.letter.tracingNo} style={styles.sourceDetail}>
+                <Text style={styles.detail}>آخرین گزارش: {detail.reportTitle || detail.letter.title} · دوره {detail.periodMonths ?? "نامشخص"} ماه · واحد {detail.unitNote || "نامشخص"}</Text>
+                {detail.tables.slice(0, 2).map((table, index) => (
+                  <Text key={index} style={styles.meta}>{table.title}: {table.rows.slice(0, 3).join(" | ")}</Text>
+                ))}
+                {detail.text ? <Text style={styles.meta}>{detail.text.slice(0, 700)}</Text> : null}
+              </View>
+            ))}
+            {item.detailError ? <Text style={styles.warning}>جزئیات گزارش: {item.detailError}</Text> : null}
           </View>
         ))}
         <Text style={styles.warning}>دریافت خودکار کدال فعلاً فراداده اطلاعیه‌ها را پوشش می‌دهد؛ متن و جدول کامل گزارش‌ها در مرحله خواندن جزئیات استخراج می‌شوند.</Text>
@@ -432,6 +454,7 @@ const styles = StyleSheet.create({
   sourcePanel: { backgroundColor: "#1d1b16", borderColor: "#5b4e2d", borderWidth: 1, borderRadius: 12, padding: 11, gap: 8 },
   sourceTitle: { color: "#f1d88b", fontSize: 13, fontWeight: "800", textAlign: "right" },
   sourceRow: { borderTopWidth: 1, borderTopColor: "#39352a", paddingTop: 7, gap: 4 },
+  sourceDetail: { backgroundColor: "#26231c", borderRadius: 8, padding: 8, gap: 5 },
   sourceSymbol: { color: "#f4f0e6", fontSize: 13, fontWeight: "800", textAlign: "right" },
   symbolHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 6 },
   symbol: { color: "#f4f0e6", fontSize: 15, fontWeight: "800" },
