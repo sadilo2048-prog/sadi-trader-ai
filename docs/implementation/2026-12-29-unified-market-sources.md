@@ -10,8 +10,8 @@ Branch: `prototype/market-intelligence-unified-sources-2026-12-29`
 - Missing MarketWatch event dates may be cross-checked against `GetClosingPriceDailyAllInst`, but only when the instrument code is unique and the positive closing price matches exactly.
 - The cross-check remains same-provider evidence. It does **not** promote a timestamp to independently verified or prove that a quote is live.
 - Market-wide context is fetched separately from `GetMarketOverview/0`; unknown response schemas are surfaced rather than guessed.
-- Codal metadata is scanned sequentially for each selected watchlist symbol (up to 20 per pass) to respect public-service request limits. Search metadata is included in the unified report and offline assistant evidence.
-- Full Codal report bodies and tables remain a detail-read step; the automatic pass does not claim that every attachment or table was parsed.
+- Codal notices are scanned sequentially for each selected watchlist symbol (up to 20 per pass) to respect public-service request limits. The five latest notice summaries and the latest report detail (when available) are included in the unified report and offline assistant evidence.
+- The latest Codal detail may include extracted report text and tables. Independent attachments and all historical report pages are not yet guaranteed to be covered.
 - TSETMC and Codal websites are available in an embedded read-only WebView. The WebView is for viewing only; ingestion is independent of whether the page is open.
 - Agah remains read-only. No order placement, edit, or cancellation is implemented or authorized.
 
@@ -44,5 +44,5 @@ feed the unified watchlist intelligence component. It adds source observations, 
 
 - TSETMC CDN endpoints are public but not a stable documented API; they can change or apply network/geographic restrictions.
 - MarketOverview may not expose a source timestamp. If absent, freshness remains unknown.
-- Codal's automatic scan currently collects notice metadata, not every full report and attachment.
+- Codal's automatic scan reads the latest report detail per symbol when available, but does not guarantee complete parsing of independent attachments or all historical reports.
 - WebView does not serve as the data transport or extraction engine.
