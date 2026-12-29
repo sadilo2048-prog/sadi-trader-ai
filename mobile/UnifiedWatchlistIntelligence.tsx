@@ -334,6 +334,30 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         </View>
       </View>
 
+      <View style={styles.sourcePanel}>
+        <Text style={styles.sourceTitle}>منابع خودکار بازار و کدال</Text>
+        <Text style={styles.meta}>
+          MarketOverall: {marketOverview?.status ?? "در انتظار"} · شاخص کل: {marketOverview?.indexLastValue?.toLocaleString("fa-IR") ?? "ناموجود"} · تغییر: {marketOverview?.indexChange?.toLocaleString("fa-IR") ?? "ناموجود"} · هم‌وزن: {marketOverview?.equalWeightIndexLastValue?.toLocaleString("fa-IR") ?? "ناموجود"}
+        </Text>
+        <Text style={styles.warning}>
+          زمان دریافت: {marketOverview?.receivedAt ?? "ناموجود"} · تازگی timestamp منبع: نامشخص؛ زمان گوشی جای زمان منبع نیست.
+        </Text>
+        <Text style={styles.sourceTitle}>پوشش کدال واچ‌لیست</Text>
+        <Text style={styles.meta}>
+          {codalEvidence.filter((item) => item.status !== "skipped").length} از {watchlist.length} نماد بررسی شدند · {codalEvidence.reduce((sum, item) => sum + item.total, 0).toLocaleString("fa-IR")} اطلاعیه
+        </Text>
+        {codalEvidence.map((item) => (
+          <View key={item.symbol} style={styles.sourceRow}>
+            <Text style={styles.sourceSymbol}>{item.symbol}</Text>
+            <Text style={styles.meta}>{item.status} · {item.total} اطلاعیه{item.error ? ` · ${item.error}` : ""}</Text>
+            {item.letters.slice(0, 2).map((letter) => (
+              <Text key={letter.tracingNo} style={styles.detail}>• {letter.sentAt} · {letter.title}</Text>
+            ))}
+          </View>
+        ))}
+        <Text style={styles.warning}>دریافت خودکار کدال فعلاً فراداده اطلاعیه‌ها را پوشش می‌دهد؛ متن و جدول کامل گزارش‌ها در مرحله خواندن جزئیات استخراج می‌شوند.</Text>
+      </View>
+
       {items.map((item) => {
         const row = snapshot?.rows.filter((candidate) =>
           (candidate.normalizedSymbol || normalizeTickerSymbol(candidate.symbol)) === normalizeTickerSymbol(item.symbol)
@@ -405,6 +429,10 @@ const styles = StyleSheet.create({
   summaryValue: { color: "#f1d88b", fontSize: 18, fontWeight: "800" },
   summaryLabel: { color: "#aaa398", fontSize: 10, textAlign: "center" },
   symbolCard: { backgroundColor: "#20201d", borderRadius: 12, padding: 11, gap: 5 },
+  sourcePanel: { backgroundColor: "#1d1b16", borderColor: "#5b4e2d", borderWidth: 1, borderRadius: 12, padding: 11, gap: 8 },
+  sourceTitle: { color: "#f1d88b", fontSize: 13, fontWeight: "800", textAlign: "right" },
+  sourceRow: { borderTopWidth: 1, borderTopColor: "#39352a", paddingTop: 7, gap: 4 },
+  sourceSymbol: { color: "#f4f0e6", fontSize: 13, fontWeight: "800", textAlign: "right" },
   symbolHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 6 },
   symbol: { color: "#f4f0e6", fontSize: 15, fontWeight: "800" },
   score: { color: "#d7bd75", fontSize: 11, fontWeight: "700", textAlign: "left" },
