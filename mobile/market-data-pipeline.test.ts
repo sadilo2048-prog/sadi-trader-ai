@@ -19,6 +19,7 @@ async function run() {
       { lva: "فملی", lvc: "سهام", insCode: "123", pdv: 1200, pcl: 1190, ztt: 12, qtj: 100, qtc: 120000 },
       { lva: "فملی", lvc: "سهام", insCode: "123", pdv: 1200, pcl: 1190, ztt: 12, qtj: 100, qtc: 120000 },
       { lva: "نوری", lvc: "سهام", insCode: "456", pdv: 2200, pcl: 2190, dEven: "20261226", hEven: "11:00:00" },
+      { lva: "نماد-فقط-ساعت", insCode: "789", pdv: 500, pcl: 490, dEven: 0, hEven: "11:02:03" },
     ],
   };
   const ready = await fetchMarketSnapshot({
@@ -38,9 +39,12 @@ async function run() {
     now: fixedNow,
   });
   assert(ready.status === "ready", "well-formed named market rows should be ready when there are no ticker collisions");
-  assert(ready.recordCount === 3 && ready.symbolCount === 2, "record and symbol counts must be reported separately");
-  assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 2, "only exact duplicate rows should be removed");
+  assert(ready.recordCount === 4 && ready.symbolCount === 3, "record and symbol counts must be reported separately");
+  assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 3, "only exact duplicate rows should be removed");
   assert(ready.timestampEvidence.candidateUnverified === 2, "both original and safely cross-checked source event times remain unverified candidates");
+  const clockOnly = ready.rows.find((row) => row.symbol === "نماد-فقط-ساعت");
+  assert(clockOnly?.sourceTimestampCandidate === null && clockOnly.sourceTimestampStatus === "not_provided" && clockOnly.sourceEventTime === "11:02:03", "zero source date with a valid clock must be preserved as time-only, never as a complete timestamp");
+  assert(ready.timestampEvidence.missing === 1, "time-only rows must count as missing full timestamps");
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
   assert(ready.timestampEvidence.dailyAllMatched === 2, "daily-all endpoint must match instruments by unique code");
