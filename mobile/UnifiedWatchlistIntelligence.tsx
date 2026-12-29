@@ -296,6 +296,11 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         </Text>
       ) : null}
       {snapshot ? (
+        <Text style={styles.meta}>
+          نمای کلی بازار: {snapshot.marketOverview.status} · شاخص کل: {snapshot.marketOverview.indexLastValue?.toLocaleString("fa-IR") ?? "—"} · تغییر: {snapshot.marketOverview.indexChange?.toLocaleString("fa-IR") ?? "—"} · هم‌وزن: {snapshot.marketOverview.equalWeightIndexLastValue?.toLocaleString("fa-IR") ?? "—"} · ارزش بازار: {snapshot.marketOverview.marketValue?.toLocaleString("fa-IR") ?? "—"}
+        </Text>
+      ) : null}
+      {snapshot ? (
         <Text style={styles.warning}>
           تازگی timestamp منبع تأیید نشده است. {snapshot.error ? `خطای دریافت جدید: ${snapshot.error}` : "زمان دریافت گوشی معادل زمان ثبت منبع نیست."}
         </Text>
