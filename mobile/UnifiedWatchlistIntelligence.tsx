@@ -25,6 +25,7 @@ import {
   type OfflineModelStatus,
 } from "./offline-model";
 import {
+  assessWatchlistSymbolQuality,
   buildUnifiedWatchlistEvidence,
   buildUnifiedWatchlistReport,
 } from "./unified-watchlist";
@@ -203,7 +204,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         setOfflineAnswer("");
         try {
           const answer = await askOfflineAssistant(
-            "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
+            "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. فیلدهای evidenceFreshness و researchAndReadiness در هر نماد، وضعیت قطعی کنترل کیفیت هستند؛ امتیاز اولویت پژوهشی را هرگز به معنی آمادگی بررسی یا معامله تفسیر نکن و مانع‌های آمادگی را دور نزن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
             evidence,
             (token) => {
               if (mountedRef.current) setOfflineAnswer((previous) => previous + token);
@@ -405,6 +406,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           (candidate.normalizedSymbol || normalizeTickerSymbol(candidate.symbol)) === normalizeTickerSymbol(item.symbol)
         );
         const quote = row?.length === 1 ? row[0] : null;
+        const quality = assessWatchlistSymbolQuality(quote, row?.length ?? 0);
         return (
           <View key={normalizeTickerSymbol(item.symbol)} style={styles.symbolCard}>
             <View style={styles.symbolHeader}>
@@ -417,8 +419,14 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               آخرین: {quote?.last?.toLocaleString("fa-IR") ?? "ناموجود"} · پایانی: {quote?.close?.toLocaleString("fa-IR") ?? "ناموجود"} · تغییر: {quote && quote.yesterday && quote.yesterday > 0 && quote.close !== null ? `${(((quote.close - quote.yesterday) / quote.yesterday) * 100).toFixed(2)}٪` : "ناموجود"}
             </Text>
             <Text style={styles.meta}>
-              حجم: {quote?.volume?.toLocaleString("fa-IR") ?? "—"} · ارزش: {quote?.turnover?.toLocaleString("fa-IR") ?? "—"} · اطمینان: {item.confidence} · پوشش: {item.evidenceCoveragePct}٪
+              حجم: {quote?.volume?.toLocaleString("fa-IR") ?? "—"} · ارزش: {quote?.turnover?.toLocaleString("fa-IR") ?? "—"} · اطمینان: {item.confidence} · پوشش موتور رتبه‌بندی: {item.evidenceCoveragePct}٪
             </Text>
+            <Text style={styles.warning}>
+              تازگی شواهد: {quality.freshness.state} · آمادگی بررسی: {quality.readiness.state}
+            </Text>
+            {quality.readiness.blockers.map((blocker, index) => (
+              <Text key={index} style={styles.meta}>• {blocker}</Text>
+            ))}
             {item.reasons.slice(0, 2).map((reason, index) => <Text key={index} style={styles.detail}>• {reason}</Text>)}
             {item.limitations.slice(0, 2).map((limitation, index) => <Text key={index} style={styles.warning}>• {limitation}</Text>)}
           </View>
