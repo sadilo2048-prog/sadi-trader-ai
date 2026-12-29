@@ -1161,6 +1161,14 @@ export default function App() {
   const [monitorStatus, setMonitorStatus] = useState("پایش نماد خاموش است.");
   const monitorSymbolKey = normalizeTickerSymbol(monitorSymbol);
   const monitorHistory = monitorHistories[monitorSymbolKey] ?? [];
+  const monitorTargetSymbols = useMemo(() => {
+    const unique = new Map<string, string>();
+    [monitorSymbol, ...watchlist].forEach((symbol) => {
+      const key = normalizeTickerSymbol(symbol);
+      if (key && !unique.has(key)) unique.set(key, symbol);
+    });
+    return [...unique.values()];
+  }, [monitorSymbol, watchlist]);
   const [offlineModelStatus, setOfflineModelStatus] = useState<OfflineModelStatus | null>(null);
   const [offlineModelBusy, setOfflineModelBusy] = useState(false);
   const [offlineModelProgress, setOfflineModelProgress] = useState(0);
@@ -1762,16 +1770,26 @@ export default function App() {
       }
       setMarketRows(rows);
       setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
-      const observation = buildSymbolObservation(rows, monitorSymbol, snapshot.receivedAt);
-      if (observation) {
-        setMonitorHistories((previous) => ({
-          ...previous,
-          [monitorSymbolKey]: [...(previous[monitorSymbolKey] ?? []).filter((item) => item.receivedAt !== observation.receivedAt), observation].slice(-MONITOR_HISTORY_LIMIT),
-        }));
-        setMonitorStatus(`آخرین نمونه ${monitorSymbol} ثبت شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}`);
-      } else {
-        setMonitorStatus(`${monitorSymbol} در داده فعلی پیدا نشد یا شناسه نماد مبهم است؛ این نوبت ثبت نشد.`);
+      const observations = monitorTargetSymbols.map((symbol) => ({
+        symbol,
+        key: normalizeTickerSymbol(symbol),
+        observation: buildSymbolObservation(rows, symbol, snapshot.receivedAt),
+      }));
+      const recorded = observations.filter((item) => item.observation !== null);
+      const missing = observations.filter((item) => item.observation === null).map((item) => item.symbol);
+      if (recorded.length) {
+        setMonitorHistories((previous) => {
+          const next = { ...previous };
+          recorded.forEach(({ key, observation }) => {
+            if (!observation) return;
+            next[key] = [...(next[key] ?? []).filter((item) => item.receivedAt !== observation.receivedAt), observation].slice(-MONITOR_HISTORY_LIMIT);
+          });
+          return next;
+        });
       }
+      setMonitorStatus(
+        `نمونه ${recorded.length} از ${monitorTargetSymbols.length} نماد ثبت شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}${missing.length ? ` · ناموجود/مبهم: ${missing.join("، ")}` : ""}`,
+      );
       setWatchlistStatus(
         `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
       );
@@ -1829,9 +1847,9 @@ export default function App() {
     run();
     const timer = setInterval(run, MONITOR_INTERVAL_MS);
     const subscription = AppState.addEventListener("change", (state) => { if (state === "active") run(); });
-    setMonitorStatus(`پایش ${monitorSymbol} فعال است؛ هر ۵ دقیقه هنگام بازبودن برنامه نمونه دریافت می‌شود.`);
+    setMonitorStatus(`پایش ${monitorTargetSymbols.length} نماد انتخاب‌شده فعال است؛ هر ۵ دقیقه هنگام بازبودن برنامه نمونه دریافت می‌شود.`);
     return () => { clearInterval(timer); subscription.remove(); };
-  }, [monitoringEnabled, monitorSymbol]);
+  }, [monitoringEnabled, monitorTargetSymbols.join("|")]);
 
   const monitorAssessment = useMemo(() => {
     const current = monitorHistory.length ? monitorHistory[monitorHistory.length - 1] : null;
@@ -1850,10 +1868,17 @@ export default function App() {
   };
 
   const copyMonitorReport = async () => {
-    const report = buildSymbolMonitorReport(monitorSymbol, monitorHistory, monitorAssessment);
+    const report = monitorTargetSymbols.map((symbol) => {
+      const key = normalizeTickerSymbol(symbol);
+      const history = monitorHistories[key] ?? [];
+      const current = history.length ? history[history.length - 1] : null;
+      const assessment = assessSymbolMonitor(current, history.slice(0, -1));
+      return buildSymbolMonitorReport(symbol, history, assessment);
+    }).join("\\n\\n" + "=".repeat(48) + "\\n\\n");
     try {
       await Clipboard.setStringAsync(report);
-      setMonitorStatus(`گزارش کامل ${monitorSymbol} با ${monitorHistory.length} نمونه کپی شد.`);
+      const sampleCount = monitorTargetSymbols.reduce((sum, symbol) => sum + (monitorHistories[normalizeTickerSymbol(symbol)] ?? []).length, 0);
+      setMonitorStatus(`گزارش ${monitorTargetSymbols.length} نماد و ${sampleCount} نمونه کپی شد.`);
     } catch {
       setMonitorStatus("کپی گزارش ناموفق بود؛ دوباره تلاش کنید.");
     }
@@ -2613,9 +2638,9 @@ export default function App() {
             <View style={styles.card}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>رادار پایش نماد</Text>
-                <Text style={styles.status}>{monitorHistory.length} نمونه</Text>
+                <Text style={styles.status}>{monitorTargetSymbols.length} نماد · {monitorHistory.length} نمونه نماد فعال</Text>
               </View>
-              <Text style={styles.feedbackLabel}>نماد مورد پایش</Text>
+              <Text style={styles.feedbackLabel}>نماد فعال برای مشاهده جزئیات (همراه با تمام نمادهای واچ‌لیست پایش می‌شود)</Text>
               <View style={styles.watchlistInputRow}>
                 <TextInput
                   value={monitorSymbolInput}
@@ -2640,13 +2665,13 @@ export default function App() {
                   </TouchableOpacity>
                 ))}
               </View>
-              <Text style={styles.detail}>نماد فعال: {monitorSymbol} · تاریخچه این نماد از سایر نمادها جداست.</Text>
+              <Text style={styles.detail}>نمادهای تحت پایش: {monitorTargetSymbols.join("، ")} · تاریخچه هر نماد مستقل نگهداری می‌شود.</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => setMonitoringEnabled((enabled) => !enabled)}
                 style={[styles.button, monitoringEnabled && styles.buttonDisabled]}
               >
-                <Text style={styles.buttonText}>{monitoringEnabled ? `توقف پایش خودکار ${monitorSymbol}` : `شروع پایش خودکار ${monitorSymbol}`}</Text>
+                <Text style={styles.buttonText}>{monitoringEnabled ? `توقف پایش همه نمادها (${monitorTargetSymbols.length})` : `شروع پایش همه نمادهای انتخاب‌شده (${monitorTargetSymbols.length})`}</Text>
               </TouchableOpacity>
               <Text style={styles.detail}>{monitorStatus}</Text>
               <Text style={styles.detail}>
@@ -2661,7 +2686,7 @@ export default function App() {
                 دریافت هر ۵ دقیقه فقط هنگام فعال‌بودن برنامه انجام می‌شود. منبع فعلی تفکیک حقیقی/حقوقی ندارد و timestamp منبع تأیید نشده است. هشدارها سیگنال معامله نیستند.
               </Text>
               <TouchableOpacity accessibilityRole="button" onPress={copyMonitorReport} style={styles.button}>
-                <Text style={styles.buttonText}>کپی گزارش کامل پایش</Text>
+                <Text style={styles.buttonText}>کپی گزارش کامل همه نمادهای تحت پایش</Text>
               </TouchableOpacity>
               <TouchableOpacity accessibilityRole="button" onPress={() => setMonitorHistories((previous) => ({ ...previous, [monitorSymbolKey]: [] }))} style={styles.secondaryButton}>
                 <Text style={styles.secondaryButtonText}>پاک‌کردن تاریخچه {monitorSymbol}</Text>
