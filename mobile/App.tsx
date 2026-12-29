@@ -11,6 +11,7 @@ import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { buildOpportunityResearch, buildOpportunityResearchReport } from "./opportunity-engine";
+import UnifiedWatchlistIntelligence from "./UnifiedWatchlistIntelligence";
 import { configureMarketNotificationChannels } from "./market-notifications";
 import { appendUniqueObservation, deduplicateObservationHistory, assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
@@ -37,7 +38,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.9";
+const APP_VERSION = "0.8.0";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -2632,6 +2633,18 @@ export default function App() {
                 <Text style={styles.metricValue}>{watchlist.length}</Text>
               </View>
             </View>
+
+            <UnifiedWatchlistIntelligence
+              watchlist={watchlist}
+              histories={monitorHistories}
+              onSnapshot={(nextSnapshot) => {
+                setMarketRows(nextSnapshot.rows);
+                setMarketSnapshotReceivedAt(new Date(nextSnapshot.receivedAt).toLocaleString("fa-IR"));
+                setSymbolsLoadError(nextSnapshot.status === "unavailable"
+                  ? nextSnapshot.error || "داده آنلاین و cache در دسترس نیست."
+                  : "");
+              }}
+            />
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>آخرین بررسی منابع</Text>
