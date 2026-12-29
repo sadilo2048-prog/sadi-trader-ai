@@ -90,9 +90,26 @@ function parseTsetmcEventTime(dateInput: unknown, timeInput: unknown): {
 } {
   const rawDate = String(dateInput ?? "").replace(/\D/g, "");
   const rawTime = String(timeInput ?? "").replace(/\D/g, "").padStart(6, "0");
-  if (!rawDate && !String(timeInput ?? "").trim()) return { date: null, time: null, timestamp: null, status: "not_provided" };
-  if (!rawDate || !String(timeInput ?? "").trim()) {
-    return { date: /^\d{8}$/.test(rawDate) ? rawDate : null, time: /^\d{6}$/.test(rawTime) ? rawTime : null, timestamp: null, status: "invalid" };
+  const dateIsSentinel = !rawDate || /^0+$/.test(rawDate);
+  const hasTime = String(timeInput ?? "").trim().length > 0;
+  const validClock = /^\d{6}$/.test(rawTime) &&
+    Number(rawTime.slice(0, 2)) <= 23 &&
+    Number(rawTime.slice(2, 4)) <= 59 &&
+    Number(rawTime.slice(4, 6)) <= 59;
+  if (dateIsSentinel && !hasTime) return { date: null, time: null, timestamp: null, status: "not_provided" };
+  if (dateIsSentinel && hasTime && validClock) {
+    return {
+      date: null,
+      time: `${rawTime.slice(0, 2)}:${rawTime.slice(2, 4)}:${rawTime.slice(4, 6)}`,
+      timestamp: null,
+      status: "not_provided",
+    };
+  }
+  if (!hasTime) {
+    return { date: /^\d{8}$/.test(rawDate) ? rawDate : null, time: null, timestamp: null, status: "not_provided" };
+  }
+  if (!validClock) {
+    return { date: /^\d{8}$/.test(rawDate) ? rawDate : null, time: null, timestamp: null, status: "invalid" };
   }
   const year = Number(rawDate.slice(0, 4));
   const month = Number(rawDate.slice(4, 6));

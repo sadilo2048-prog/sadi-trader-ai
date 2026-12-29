@@ -136,18 +136,31 @@ export async function askOfflineAssistant(
 ): Promise<string> {
   if (!modelContext) throw new Error("مدل آفلاین بارگذاری نشده است.");
   const messages = buildMarketAssistantMessages(question, evidence);
+  let streamedText = "";
   const result = await modelContext.completion({
     messages,
-    n_predict: 384,
+    n_predict: 512,
     temperature: 0.2,
     top_p: 0.85,
     top_k: 30,
     penalty_repeat: 1.08,
     enable_thinking: false,
+    chat_template_kwargs: { enable_thinking: false },
     reasoning_format: "none",
+    force_pure_content: true,
     jinja: true,
-  }, (data) => onToken?.(data.token));
-  return result.text.trim();
+  }, (data) => {
+    const token = typeof data.token === "string" ? data.token : "";
+    if (token) {
+      streamedText += token;
+      onToken?.(token);
+    }
+  });
+  const answer = (result.text || streamedText).trim();
+  if (!answer) {
+    throw new Error("مدل بارگذاری شده اما هیچ متن قابل‌نمایشی تولید نکرد. callback نیز توکنی برنگرداند؛ احتمال ناسازگاری قالب گفت‌وگو یا توقف زودهنگام موتور وجود دارد.");
+  }
+  return answer;
 }
 
 export async function unloadOfflineModel(): Promise<void> {

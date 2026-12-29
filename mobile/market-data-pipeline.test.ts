@@ -19,6 +19,7 @@ async function run() {
       { lva: "فملی", lvc: "سهام", insCode: "123", pdv: 1200, pcl: 1190, ztt: 12, qtj: 100, qtc: 120000 },
       { lva: "فملی", lvc: "سهام", insCode: "123", pdv: 1200, pcl: 1190, ztt: 12, qtj: 100, qtc: 120000 },
       { lva: "نوری", lvc: "سهام", insCode: "456", pdv: 2200, pcl: 2190, dEven: "20261226", hEven: "11:00:00" },
+      { lva: "نماد-فقط-ساعت", insCode: "789", pdv: 500, pcl: 490, dEven: 0, hEven: "11:02:03" },
     ],
   };
   const ready = await fetchMarketSnapshot({
@@ -32,9 +33,11 @@ async function run() {
     now: fixedNow,
   });
   assert(ready.status === "ready", "well-formed named market rows should be ready when there are no ticker collisions");
-  assert(ready.recordCount === 3 && ready.symbolCount === 2, "record and symbol counts must be reported separately");
-  assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 2, "only exact duplicate rows should be removed");
-  assert(ready.timestampEvidence.candidateUnverified === 1, "source event time must remain an unverified candidate");
+  assert(ready.recordCount === 4 && ready.symbolCount === 3, "record and symbol counts must be reported separately");
+  assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 3, "only exact duplicate rows should be removed");
+  assert(ready.timestampEvidence.candidateUnverified === 1, "complete source event time must remain an unverified candidate");
+  assert(ready.timestampEvidence.missing === 2, "zero-date clock-only rows must count as missing full timestamps, not invalid timestamps");
+  assert(ready.qualityNotes.some((note) => note.includes("فقط ساعت") && note.includes("1")), "clock-only observations must be explicitly disclosed");
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
 
