@@ -1,4 +1,4 @@
-import { fetchMarketSnapshot, TSETMC_DAILY_ALL_ENDPOINT, TSETMC_MARKETWATCH_ENDPOINT } from "./market-data-pipeline";
+import { fetchMarketSnapshot, TSETMC_DAILY_ALL_ENDPOINT, TSETMC_MARKET_OVERVIEW_ENDPOINT, TSETMC_MARKETWATCH_ENDPOINT } from "./market-data-pipeline";
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -30,7 +30,7 @@ async function run() {
         assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.2", "MarketWatch request must identify the app consistently");
         return response(JSON.stringify(payload));
       }
-      assert(url === TSETMC_DAILY_ALL_ENDPOINT, "must call the TSETMC all-instrument daily-close cross-check");
+      if (url === TSETMC_MARKET_OVERVIEW_ENDPOINT) return response(JSON.stringify({ marketOverview: { indexLastValue: 3210000, indexChange: -12500, indexEqualWeightedLastValue: 950000, indexEqualWeightedChange: 3200, marketValue: 987654321, marketState: "Open" } }));\n      assert(url === TSETMC_DAILY_ALL_ENDPOINT, "must call the TSETMC all-instrument daily-close cross-check");
       return response(JSON.stringify({ closingPriceDailyAllInst: [
         { insCode: "123", dEven: 20261226, hEven: 105958, pClosing: 1190 },
         { insCode: "789", dEven: 20261226, hEven: 110203, pClosing: 491 },
@@ -38,7 +38,7 @@ async function run() {
     },
     now: fixedNow,
   });
-  assert(ready.status === "ready", "well-formed named market rows should be ready when there are no ticker collisions");
+  assert(ready.marketOverview.status === "reachable" && ready.marketOverview.indexLastValue === 3210000, "market-wide overview must be parsed independently of individual ticker rows");\n  assert(ready.marketOverview.freshness === "unknown", "market overview must not claim verified freshness without a source timestamp");\n  assert(ready.status === "ready", "well-formed named market rows should be ready when there are no ticker collisions");
   assert(ready.recordCount === 4 && ready.symbolCount === 3, "record and symbol counts must be reported separately");
   assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 3, "only exact duplicate rows should be removed");
   assert(ready.timestampEvidence.candidateUnverified === 2, "MarketWatch and price-matched daily-all timestamps must remain unverified candidates");
