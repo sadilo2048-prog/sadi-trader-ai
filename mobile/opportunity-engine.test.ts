@@ -27,7 +27,7 @@ assert(ranked[0].symbol === "فملی", "stronger relative liquidity/activity an
 assert(ranked[0].researchPriorityScore !== null && ranked[0].rank === 1, "ranked symbols should receive a numeric research-priority score");
 assert(ranked[0].tradeAssessment.status === "blocked" && ranked[0].tradeAssessment.score === null, "research score must never silently become a trade signal");
 assert(ranked[0].limitations.some((note) => note.includes("timestamp منبع")), "unknown source freshness must remain explicit");
-assert(ranked[0].confidence !== "high", "unverified source data must never receive high confidence");
+assert(["limited", "low", "insufficient"].includes(ranked[0].confidence), "unverified source data must never receive high confidence");
 assert(ranked.find((item) => item.symbol === "وبملت")?.components.some((part) => part.key === "daily_momentum"), "daily momentum should be represented as an explainable component");
 
 const ambiguousUniverse = [...universe, ...normalizeMarketWatchRows([
