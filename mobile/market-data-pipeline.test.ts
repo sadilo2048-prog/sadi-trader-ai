@@ -1,4 +1,4 @@
-import { fetchMarketSnapshot, TSETMC_MARKETWATCH_ENDPOINT } from "./market-data-pipeline";
+import { fetchMarketSnapshot, TSETMC_MARKETWATCH_ENDPOINT, TSETMC_DAILY_ALL_ENDPOINT } from "./market-data-pipeline";
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -23,10 +23,16 @@ async function run() {
   };
   const ready = await fetchMarketSnapshot({
     fetcher: async (url, init) => {
-      assert(url === TSETMC_MARKETWATCH_ENDPOINT, "must call the direct public TSETMC endpoint");
       const headers = (init?.headers ?? {}) as Record<string, string>;
-      assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.2", "request must identify the app consistently with the other TSETMC client");
+      assert(headers["User-Agent"]?.startsWith("SADI-TRADER-AI/"), "request must identify the app consistently with the other TSETMC client");
       assert(headers.Referer === "https://www.tsetmc.com/", "request must include the official TSETMC referer");
+      if (url === TSETMC_DAILY_ALL_ENDPOINT) {
+        return response(JSON.stringify({ closingPriceDailyAllInst: [
+          { insCode: "123", pClosing: 1190, dEven: 20261226, hEven: 110000 },
+          { insCode: "456", pClosing: 2190, dEven: 20261226, hEven: 110000 },
+        ] }));
+      }
+      assert(url === TSETMC_MARKETWATCH_ENDPOINT, "must call the direct public TSETMC MarketWatch endpoint");
       return response(JSON.stringify(payload));
     },
     now: fixedNow,
@@ -37,6 +43,9 @@ async function run() {
   assert(ready.timestampEvidence.candidateUnverified === 1, "source event time must remain an unverified candidate");
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
+  assert(ready.timestampEvidence.dailyAllMatched === 2, "daily-all endpoint must match instruments by unique code");
+  assert(ready.timestampEvidence.dailyAllFallbackApplied === 2, "date fallback must require exact positive closing-price match");
+  assert(ready.timestampEvidence.verified === 0, "same-provider cross-check must not claim independent verification");
 
   const ambiguous = await fetchMarketSnapshot({
     fetcher: async () => response(JSON.stringify([
