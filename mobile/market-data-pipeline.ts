@@ -5,10 +5,11 @@ export const TSETMC_MARKETWATCH_ENDPOINT =
   "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0";
 
 export const TSETMC_DAILY_ALL_ENDPOINT = "https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyAllInst";
+export const TSETMC_MARKET_OVERVIEW_ENDPOINT = "https://cdn.tsetmc.com/api/MarketData/GetMarketOverview/0";
 
 export type MarketSnapshotStatus = "ready" | "partial" | "unavailable";
 
-export type MarketSnapshot = {
+export type MarketOverviewEvidence = {\n  status: "reachable" | "unavailable" | "schema_unrecognized";\n  indexLastValue: number | null;\n  indexChange: number | null;\n  equalWeightIndexLastValue: number | null;\n  equalWeightIndexChange: number | null;\n  marketValue: number | null;\n  marketState: string | null;\n  sourceTimestamp: null;\n  freshness: "unknown";\n};\n\nexport type MarketSnapshot = {\n  marketOverview: MarketOverviewEvidence;
   status: MarketSnapshotStatus;
   source: "TSETMC public CDN";
   endpoint: string;
@@ -66,7 +67,7 @@ function extractRows(payload: unknown): Record<string, unknown>[] {
   return [];
 }
 
-function extractDailyAllRows(payload: unknown): Record<string, unknown>[] {
+function toNumber(value: unknown): number | null {\n  if (value === null || value === undefined || value === "") return null;\n  const parsed = typeof value === "number" ? value : Number(String(value).replace(/,/g, "").trim());\n  return Number.isFinite(parsed) ? parsed : null;\n}\n\nfunction extractMarketOverview(payload: unknown): MarketOverviewEvidence {\n  if (!isRecord(payload)) return { status: "schema_unrecognized", indexLastValue: null, indexChange: null, equalWeightIndexLastValue: null, equalWeightIndexChange: null, marketValue: null, marketState: null, sourceTimestamp: null, freshness: "unknown" };\n  const raw = payload.marketOverview ?? payload.marketoverview ?? payload.data ?? payload;\n  const row = Array.isArray(raw) ? (isRecord(raw[0]) ? raw[0] : null) : isRecord(raw) ? raw : null;\n  if (!row) return { status: "schema_unrecognized", indexLastValue: null, indexChange: null, equalWeightIndexLastValue: null, equalWeightIndexChange: null, marketValue: null, marketState: null, sourceTimestamp: null, freshness: "unknown" };\n  const result = {\n    status: "reachable" as const,\n    indexLastValue: toNumber(row.indexLastValue ?? row.indexLast),\n    indexChange: toNumber(row.indexChange ?? row.indexChangeValue),\n    equalWeightIndexLastValue: toNumber(row.indexEqualWeightedLastValue ?? row.equalWeightIndexLastValue),\n    equalWeightIndexChange: toNumber(row.indexEqualWeightedChange ?? row.equalWeightIndexChange),\n    marketValue: toNumber(row.marketValue ?? row.marketValueTotal),\n    marketState: row.marketState === null || row.marketState === undefined ? null : String(row.marketState),\n    sourceTimestamp: null,\n    freshness: "unknown" as const,\n  };\n  const hasEvidence = result.indexLastValue !== null || result.indexChange !== null || result.equalWeightIndexLastValue !== null || result.marketValue !== null || result.marketState !== null;\n  return hasEvidence ? result : { ...result, status: "schema_unrecognized" };\n}\n\nfunction extractDailyAllRows(payload: unknown): Record<string, unknown>[] {
   if (!isRecord(payload)) return [];
   const value = payload.closingPriceDailyAllInst ?? payload.closingPriceDailyAllInstDto ?? payload.data;
   return Array.isArray(value) ? value.filter(isRecord) : [];
@@ -106,7 +107,7 @@ function emptySnapshot(
     symbolCount: 0,
     exactDuplicateRowsRemoved: 0,
     ambiguousSymbolGroups: 0,
-    timestampEvidence: { candidateUnverified: 0, invalid: 0, missing: 0, verified: 0, dailyAllMatched: 0, dailyAllFallbackApplied: 0, dailyAllPriceMismatch: 0, dailyAllAmbiguousIds: 0, dailyAllUnavailable: true },
+    marketOverview: { status: "unavailable", indexLastValue: null, indexChange: null, equalWeightIndexLastValue: null, equalWeightIndexChange: null, marketValue: null, marketState: null, sourceTimestamp: null, freshness: "unknown" },\n    timestampEvidence: { candidateUnverified: 0, invalid: 0, missing: 0, verified: 0, dailyAllMatched: 0, dailyAllFallbackApplied: 0, dailyAllPriceMismatch: 0, dailyAllAmbiguousIds: 0, dailyAllUnavailable: true },
     rows: [],
     tradeSignalsAllowed: false,
     error,
@@ -166,7 +167,7 @@ export async function fetchMarketSnapshot(
       return emptySnapshot(startedAt, receivedAt, durationMs, "ساختار ردیف‌های MarketWatch در پاسخ پیدا نشد.", response.status);
     }
 
-    // Cross-check missing MarketWatch event dates against TSETMC all-instrument daily closes.
+    // Fetch market-wide overview separately from per-instrument MarketWatch.\n    let marketOverview: MarketOverviewEvidence = { status: "unavailable", indexLastValue: null, indexChange: null, equalWeightIndexLastValue: null, equalWeightIndexChange: null, marketValue: null, marketState: null, sourceTimestamp: null, freshness: "unknown" };\n    try {\n      const overviewResponse = await (options.fetcher ?? fetch)(TSETMC_MARKET_OVERVIEW_ENDPOINT, {\n        method: "GET", headers: { Accept: "application/json, text/plain, */*", "Cache-Control": "no-cache", Pragma: "no-cache", "User-Agent": "SADI-TRADER-AI/0.8.1", Referer: "https://www.tsetmc.com/" }, signal: controller.signal,\n      });\n      if (overviewResponse.ok) {\n        const overviewBody = await overviewResponse.text();\n        if (overviewBody.trim()) { try { marketOverview = extractMarketOverview(JSON.parse(overviewBody)); } catch { marketOverview = { ...marketOverview, status: "schema_unrecognized" }; } }\n      }\n    } catch { /* overview is supplemental; retain its unavailable state */ }\n\n    // Cross-check missing MarketWatch event dates against TSETMC all-instrument daily closes.
     // Fallback requires the same insCode and an identical positive closing price.
     let dailyAllRows: Record<string, unknown>[] = [];
     let dailyAllUnavailable = false;
@@ -237,7 +238,7 @@ export async function fetchMarketSnapshot(
       error: namedRows.length ? null : "پاسخ دریافت شد اما نماد قابل‌خواندن نداشت.",
       qualityNotes: [
         "دریافت مستقیم روی گوشی انجام شده است؛ این مسیر به API Key یا سرور اختصاصی برنامه نیاز ندارد.",
-        "زمان دریافت گوشی با زمان ثبت‌شده در منبع تفاوت دارد و جایگزین آن نیست.",
+        "زمان دریافت گوشی با زمان ثبت‌شده در منبع تفاوت دارد و جایگزین آن نیست.",\n        `نمای کلی بازار TSETMC: ${marketOverview.status}؛ شاخص کل ${marketOverview.indexLastValue ?? "ناموجود"}؛ تغییر شاخص ${marketOverview.indexChange ?? "ناموجود"}؛ شاخص هم‌وزن ${marketOverview.equalWeightIndexLastValue ?? "ناموجود"}؛ ارزش بازار ${marketOverview.marketValue ?? "ناموجود"}.`,\n        "برای نمای کلی بازار timestamp مستقل دریافت نشده است؛ تازگی آن نامشخص است.",
         `زمان نامزدِ تأییدنشده: ${timestampEvidence.candidateUnverified}؛ زمان نامعتبر: ${timestampEvidence.invalid}؛ زمان مفقود: ${timestampEvidence.missing}.`,
         `برای ${timeOnlyRows} ردیف فقط ساعت رویداد دیده شد و تاریخ منبع صفر/ناموجود بود؛ این ساعت به timestamp کامل تبدیل نمی‌شود.`,
         `کنترل متقاطع endpoint روزانه TSETMC: ${timestampEvidence.dailyAllMatched} ابزار همسان؛ ${timestampEvidence.dailyAllFallbackApplied} زمان با تطبیق کد ابزار و قیمت پایانی بازیابی شد؛ ${timestampEvidence.dailyAllPriceMismatch} مورد اختلاف قیمت؛ ${timestampEvidence.dailyAllAmbiguousIds} کد تکراری در منبع روزانه.`,
