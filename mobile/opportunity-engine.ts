@@ -214,7 +214,12 @@ export function buildOpportunityResearchReport(items: OpportunityResearchItem[],
   items.forEach((item) => {
     lines.push(`${item.symbol} | ${item.researchPriorityScore === null ? "امتیاز ناموجود" : `امتیاز ${item.researchPriorityScore}/100 · رتبه ${item.rank}`}`);
     lines.push(`وضعیت: ${item.status} · اطمینان: ${item.confidence} · پوشش وزن مؤلفه‌ها: ${item.evidenceCoveragePct}%`);
-    item.reasons.forEach((reason) => lines.push(`- ${reason}`));
+    item.components.forEach((component) => {
+      lines.push(`مؤلفه ${component.label}: ${component.score === null ? "ناموجود" : `${component.score}/100`} · وزن ${Math.round(component.weight * 100)}٪`);
+      lines.push(`  ${component.explanation}`);
+    });
+    item.reasons.forEach((reason) => lines.push(`دلیل رتبه: ${reason}`));
+    item.tradeAssessment.missing.forEach((missing) => lines.push(`مانع امتیاز معاملاتی: ${missing}`));
     item.limitations.forEach((note) => lines.push(`محدودیت: ${note}`));
     lines.push("ارزیابی معامله: مسدود؛ شواهد کافی برای امتیاز معاملاتی تأیید نشده است.", "");
   });
