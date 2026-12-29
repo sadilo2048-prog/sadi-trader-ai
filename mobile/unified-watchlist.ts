@@ -69,7 +69,7 @@ export function buildUnifiedWatchlistEvidence(
         recordCount: snapshot.recordCount,
         symbolCount: snapshot.symbolCount,
         timestampEvidence: snapshot.timestampEvidence,
-        cachedOrFallback: snapshot.qualityNotes.some((note) => note.includes("کش محلی")),
+        cachedOrFallback: snapshot.qualityNotes.some((note) => note.includes("ذخیره‌شده روی گوشی")),
       },
       watchlist: marketFeatures,
     }],
