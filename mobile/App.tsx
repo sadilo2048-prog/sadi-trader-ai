@@ -11,7 +11,7 @@ import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
-import { appendUniqueObservation, assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
+import { appendUniqueObservation, deduplicateObservationHistory, assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
@@ -1818,7 +1818,7 @@ export default function App() {
             const legacy = parsed.filter((item): item is SymbolObservation =>
               Boolean(item) && typeof item === "object" && typeof (item as SymbolObservation).receivedAt === "string" &&
               normalizeTickerSymbol((item as SymbolObservation).symbol) === normalizeTickerSymbol(FMLI_SYMBOL));
-            setMonitorHistories({ [normalizeTickerSymbol(FMLI_SYMBOL)]: legacy.slice(-MONITOR_HISTORY_LIMIT) });
+            setMonitorHistories({ [normalizeTickerSymbol(FMLI_SYMBOL)]: deduplicateObservationHistory(legacy).slice(-MONITOR_HISTORY_LIMIT) });
           } else if (parsed && typeof parsed === "object") {
             const restored: Record<string, SymbolObservation[]> = {};
             Object.entries(parsed as Record<string, unknown>).forEach(([key, value]) => {
@@ -1826,7 +1826,7 @@ export default function App() {
               const valid = value.filter((item): item is SymbolObservation =>
                 Boolean(item) && typeof item === "object" && typeof (item as SymbolObservation).receivedAt === "string" &&
                 typeof (item as SymbolObservation).symbol === "string");
-              if (valid.length) restored[normalizeTickerSymbol(key)] = valid.slice(-MONITOR_HISTORY_LIMIT);
+              if (valid.length) restored[normalizeTickerSymbol(key)] = deduplicateObservationHistory(valid).slice(-MONITOR_HISTORY_LIMIT);
             });
             setMonitorHistories(restored);
           }
