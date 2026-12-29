@@ -1,5 +1,6 @@
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import type { MarketSnapshot } from "./market-data-pipeline";
+import type { MarketWatchNormalizedRow } from "./marketwatch";
 import type { OpportunityResearchItem } from "./opportunity-engine";
 import { normalizeTickerSymbol } from "./marketwatch";
 import { assessIranMarketSession } from "./market-session";
@@ -8,6 +9,33 @@ import {
   assessTradeReadiness,
   formatResearchAndReadiness,
 } from "./evidence-quality-gates";
+
+
+export function assessWatchlistSymbolQuality(
+  row: MarketWatchNormalizedRow | null,
+  matchesCount: number,
+  nowMs = Date.now(),
+) {
+  const freshness = assessEvidenceFreshness(
+    row?.sourceTimestampCandidate ?? null,
+    nowMs,
+    { confirmedOpen: false, confirmedClosed: false },
+  );
+  const readiness = assessTradeReadiness({
+    freshness: freshness.state,
+    coverage: {
+      required: 6,
+      available: row ? 1 : 0,
+      missing: row ? 5 : 6,
+      stale: 0,
+      invalid: row?.sourceTimestampStatus === "invalid" ? 1 : 0,
+      conflicting: matchesCount > 1 ? 1 : 0,
+    },
+    identityUnique: matchesCount === 1,
+    conflictsResolved: matchesCount <= 1,
+  });
+  return { freshness, readiness };
+}
 
 export function buildUnifiedWatchlistEvidence(
   snapshot: MarketSnapshot,
@@ -45,30 +73,10 @@ export function buildUnifiedWatchlistEvidence(
       reasons: item.reasons,
       limitations: item.limitations,
       tradeAssessment: item.tradeAssessment,
-      evidenceFreshness: assessEvidenceFreshness(
-        row?.sourceTimestampCandidate ?? null,
-        Date.parse(generatedAt),
-        { confirmedOpen: false, confirmedClosed: false },
-      ),
+      evidenceFreshness: assessWatchlistSymbolQuality(row, matches.length, Date.parse(generatedAt)).freshness,
       researchAndReadiness: formatResearchAndReadiness(
         item.researchPriorityScore,
-        assessTradeReadiness({
-          freshness: assessEvidenceFreshness(
-            row?.sourceTimestampCandidate ?? null,
-            Date.parse(generatedAt),
-            { confirmedOpen: false, confirmedClosed: false },
-          ).state,
-          coverage: {
-            required: 6,
-            available: row ? 1 : 0,
-            missing: row ? 5 : 6,
-            stale: 0,
-            invalid: row?.sourceTimestampStatus === "invalid" ? 1 : 0,
-            conflicting: matches.length > 1 ? 1 : 0,
-          },
-          identityUnique: matches.length === 1,
-          conflictsResolved: matches.length <= 1,
-        }),
+        assessWatchlistSymbolQuality(row, matches.length, Date.parse(generatedAt)).readiness,
       ),
     };
   });
