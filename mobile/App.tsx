@@ -2375,7 +2375,7 @@ export default function App() {
                   <View style={{ height: 6, backgroundColor: "#292929", borderRadius: 4, overflow: "hidden" }}>
                     <View style={{ height: 6, width: item.researchPriorityScore === null ? "0%" : `${item.researchPriorityScore}%`, backgroundColor: "#d4af37" }} />
                   </View>
-                  <Text style={styles.watchlistMeta}>سطح اطمینان: {item.confidence === "limited" ? "محدود" : item.confidence === "low" ? "پایین" : "ناکافی"} · پوشش مؤلفه‌ها: {item.evidenceCoveragePct}٪</Text>
+                  <Text style={styles.watchlistMeta}>سطح اطمینان: {item.confidence === "limited" ? "محدود" : item.confidence === "low" ? "پایین" : "ناکافی"} · پوشش وزن شواهد: {item.evidenceCoveragePct}٪</Text>
                   {item.reasons.map((reason, index) => <Text key={index} style={styles.detail}>• {reason}</Text>)}
                   <Text style={styles.warningText}>معامله: مسدود؛ timestamp معتبر، کندل‌های درون‌روزی و دفتر سفارش تأییدشده برای این ارزیابی کامل نیست.</Text>
                 </View>
