@@ -149,17 +149,20 @@ export async function fetchCodalWatchlist(
     codalClient.searchLetters({ symbol, page: 1 }),
   maxSymbols = 20,
   read: (tracingNo: number) => Promise<CodalLetterDetail | null> = async (tracingNo) => codalClient.readLetter(tracingNo),
+  maxDetailSymbols = 6,
 ): Promise<CodalWatchlistEvidence[]> {
   const unique = [...new Map(symbols.map((symbol) => [symbol.normalize("NFKC").trim(), symbol.trim()]))
     .values()].filter(Boolean);
   const output: CodalWatchlistEvidence[] = [];
+  let detailScans = 0;
   for (const symbol of unique.slice(0, maxSymbols)) {
     try {
       const result = await search(symbol);
       const letters = result.letters.slice(0, 5);
       const details: CodalLetterDetail[] = [];
       let detailError: string | null = null;
-      if (letters[0]) {
+      if (letters[0] && detailScans < maxDetailSymbols) {
+        detailScans += 1;
         try {
           const detail = await read(letters[0].tracingNo);
           if (detail) details.push(detail);
@@ -167,6 +170,8 @@ export async function fetchCodalWatchlist(
         } catch (error) {
           detailError = error instanceof Error ? error.message : "خواندن جزئیات اطلاعیه ناموفق بود.";
         }
+      } else if (letters[0]) {
+        detailError = `جزئیات گزارش در این دور برای کنترل حجم پردازش فقط برای ${maxDetailSymbols} نماد اول دریافت می‌شود.`;
       }
       output.push({
         symbol,
