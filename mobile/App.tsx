@@ -10,6 +10,7 @@ import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } f
 import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
+import { buildOpportunityResearch, buildOpportunityResearchReport } from "./opportunity-engine";
 import { configureMarketNotificationChannels } from "./market-notifications";
 import { appendUniqueObservation, deduplicateObservationHistory, assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
@@ -2270,6 +2271,25 @@ export default function App() {
     () => rankMarketAttention(marketRows),
     [marketRows],
   );
+  const opportunityResearchItems = useMemo(
+    () => buildOpportunityResearch(
+      monitorTargetSymbols.map((symbol) => ({
+        symbol,
+        row: null,
+        history: monitorHistories[normalizeTickerSymbol(symbol)] ?? [],
+      })),
+      marketRows,
+    ),
+    [monitorTargetSymbols, monitorHistories, marketRows],
+  );
+  const copyOpportunityResearchReport = async () => {
+    try {
+      await Clipboard.setStringAsync(buildOpportunityResearchReport(opportunityResearchItems));
+      setMonitorStatus(`گزارش ارزیابی ${opportunityResearchItems.length} نماد کپی شد؛ امتیازها اولویت بررسی هستند، نه سیگنال معامله.`);
+    } catch {
+      setMonitorStatus("کپی گزارش ارزیابی فرصت ناموفق بود؛ دوباره تلاش کنید.");
+    }
+  };
   const watchlistInsights = useMemo(
     () => buildWatchlistInsights(watchlist, marketRows),
     [watchlist, marketRows],
@@ -2331,6 +2351,39 @@ export default function App() {
                 <View style={styles.radarStatusDot} />
                 <Text style={styles.radarStatusText}>بدون ارسال سفارش · فقط تحلیل و هشدار دستی</Text>
               </View>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>موتور ارزیابی فرصت نمادهای منتخب</Text>
+                <Text style={styles.radarStatusText}>{opportunityResearchItems.filter((item) => item.researchPriorityScore !== null).length} از {opportunityResearchItems.length} رتبه‌پذیر</Text>
+              </View>
+              <Text style={styles.detail}>امتیاز ۰ تا ۱۰۰ فقط اولویت بررسی نسبی در میان نمادهای منتخب است؛ پیش‌بینی سود یا توصیه خرید/فروش نیست.</Text>
+              {opportunityResearchItems.map((item) => (
+                <View key={normalizeTickerSymbol(item.symbol)} style={styles.watchlistInsightCard}>
+                  <View style={styles.watchlistInsightHeader}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.watchlistSymbol}>{item.symbol}</Text>
+                      <Text style={styles.watchlistMeta}>
+                        {item.researchPriorityScore === null
+                          ? item.status === "ambiguous" ? "هویت مبهم · امتیاز مسدود" : item.status === "missing" ? "در snapshot پیدا نشد" : "داده ناکافی"
+                          : `اولویت بررسی ${formatMarketNumber(item.researchPriorityScore)} از ۱۰۰ · رتبه ${item.rank}`}
+                      </Text>
+                    </View>
+                    <Text style={styles.symbolMetricValue}>{item.researchPriorityScore === null ? "—" : `${formatMarketNumber(item.researchPriorityScore)}٪`}</Text>
+                  </View>
+                  <View style={{ height: 6, backgroundColor: "#292929", borderRadius: 4, overflow: "hidden" }}>
+                    <View style={{ height: 6, width: item.researchPriorityScore === null ? "0%" : `${item.researchPriorityScore}%`, backgroundColor: "#d4af37" }} />
+                  </View>
+                  <Text style={styles.watchlistMeta}>سطح اطمینان: {item.confidence === "limited" ? "محدود" : item.confidence === "low" ? "پایین" : "ناکافی"} · پوشش مؤلفه‌ها: {item.evidenceCoveragePct}٪</Text>
+                  {item.reasons.map((reason, index) => <Text key={index} style={styles.detail}>• {reason}</Text>)}
+                  <Text style={styles.warningText}>معامله: مسدود؛ timestamp معتبر، کندل‌های درون‌روزی و دفتر سفارش تأییدشده برای این ارزیابی کامل نیست.</Text>
+                </View>
+              ))}
+              <Text style={styles.warningText}>این رتبه‌بندی با داده همین snapshot تغییر می‌کند. تا وقتی تازگی منبع و هویت ابزار مستقل تأیید نشده، امتیاز نباید مبنای سفارش قرار گیرد.</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => { void copyOpportunityResearchReport(); }} style={styles.copyButton}>
+                <Text style={styles.copyButtonText}>کپی گزارش کامل ارزیابی همه نمادها</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.card}>
