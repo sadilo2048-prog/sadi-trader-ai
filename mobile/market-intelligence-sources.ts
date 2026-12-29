@@ -56,8 +56,8 @@ function numberFrom(...values: unknown[]): number | null {
 function sourceTimeFrom(row: Record<string, unknown>): string | null {
   const date = String(row.dEven ?? row.date ?? row.sourceDate ?? "").trim();
   const time = String(row.hEven ?? row.time ?? row.sourceTime ?? "").trim();
-  if (!/^\\d{8}$/.test(date)) return null;
-  if (!/^\\d{1,6}$/.test(time)) return null;
+  if (!/^\d{8}$/.test(date)) return null;
+  if (!/^\d{1,6}$/.test(time)) return null;
   return `${date}T${time.padStart(6, "0")}`;
 }
 
