@@ -1,4 +1,4 @@
-import { codalClient, type CodalSearchResult } from "./codal-client";
+import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
 import { fetchMarketSnapshot, type MarketSnapshot } from "./market-data-pipeline";
 
 export const TSETMC_MARKET_OVERVIEW_ENDPOINT =
@@ -25,6 +25,8 @@ export type CodalWatchlistEvidence = {
   status: CodalSearchResult["status"] | "skipped";
   total: number;
   letters: CodalSearchResult["letters"];
+  details: CodalLetterDetail[];
+  detailError: string | null;
   receivedAt: string | null;
   error: string | null;
 };
@@ -144,6 +146,7 @@ export async function fetchCodalWatchlist(
   search: (symbol: string) => Promise<CodalSearchResult> = async (symbol) =>
     codalClient.searchLetters({ symbol, page: 1 }),
   maxSymbols = 20,
+  read: (tracingNo: number) => Promise<CodalLetterDetail | null> = async (tracingNo) => codalClient.readLetter(tracingNo),
 ): Promise<CodalWatchlistEvidence[]> {
   const unique = [...new Map(symbols.map((symbol) => [symbol.normalize("NFKC").trim(), symbol.trim()]))
     .values()].filter(Boolean);
@@ -151,11 +154,25 @@ export async function fetchCodalWatchlist(
   for (const symbol of unique.slice(0, maxSymbols)) {
     try {
       const result = await search(symbol);
+      const letters = result.letters.slice(0, 5);
+      const details: CodalLetterDetail[] = [];
+      let detailError: string | null = null;
+      if (letters[0]) {
+        try {
+          const detail = await read(letters[0].tracingNo);
+          if (detail) details.push(detail);
+          else detailError = "جزئیات آخرین اطلاعیه دریافت نشد.";
+        } catch (error) {
+          detailError = error instanceof Error ? error.message : "خواندن جزئیات اطلاعیه ناموفق بود.";
+        }
+      }
       output.push({
         symbol,
         status: result.status,
         total: result.total,
-        letters: result.letters.slice(0, 5),
+        letters,
+        details,
+        detailError,
         receivedAt: result.receivedAt,
         error: result.error,
       });
@@ -165,6 +182,8 @@ export async function fetchCodalWatchlist(
         status: "unavailable",
         total: 0,
         letters: [],
+        details: [],
+        detailError: null,
         receivedAt: new Date().toISOString(),
         error: error instanceof Error ? error.message : "خطای نامشخص کدال.",
       });
@@ -172,7 +191,7 @@ export async function fetchCodalWatchlist(
   }
   for (const symbol of unique.slice(maxSymbols)) {
     output.push({
-      symbol, status: "skipped", total: 0, letters: [], receivedAt: null,
+      symbol, status: "skipped", total: 0, letters: [], details: [], detailError: null, receivedAt: null,
       error: `برای حفظ محدودیت درخواست، نماد پس از سقف ${maxSymbols} بررسی نشد.`,
     });
   }
