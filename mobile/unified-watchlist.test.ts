@@ -37,10 +37,15 @@ const items = [{
 const evidence = buildUnifiedWatchlistEvidence(snapshot, items, "2026-12-29T10:00:02.000Z");
 assert.equal(evidence.marketDataStatus, "partial");
 assert.equal(evidence.sourceObservations[0].identityVerified, false);
-assert.equal((evidence.marketFeatures?.[0] as { watchlist: unknown[] }).watchlist.length, 1);
+const watchlistEvidence = (evidence.marketFeatures?.[0] as { watchlist: Array<{ researchAndReadiness: { researchPriority: string; readiness: string } }> }).watchlist;
+assert.equal(watchlistEvidence.length, 1);
+assert.ok(watchlistEvidence[0].researchAndReadiness.researchPriority.includes("60"));
+assert.equal(watchlistEvidence[0].researchAndReadiness.readiness, "blocked_by_freshness");
 assert.ok(evidence.limitations.some((item) => item.includes("timestamp")));
 const report = buildUnifiedWatchlistReport(snapshot, items);
 assert.ok(report.includes("فملی"));
 assert.ok(report.includes("تأییدنشده"));
+assert.ok(report.includes("آمادگی بررسی"));
+assert.ok(report.includes("اولویت پژوهشی و آمادگی بررسی دو معیار مستقل هستند"));
 assert.ok(report.includes("هیچ سفارش معاملاتی"));
 console.log("unified watchlist tests passed");
