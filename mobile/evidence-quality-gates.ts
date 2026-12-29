@@ -70,7 +70,7 @@ export function assessEvidenceFreshness(
   if (ageSeconds < -120) {
     return { state: "invalid", sourceTimestamp, ageSeconds, reason: "زمان منبع در آینده قرار دارد." };
   }
-  if (session.confirmedClosed) {
+  if (session.confirmedClosed && ageSeconds >= 0 && ageSeconds <= 4 * 24 * 60 * 60) {
     return { state: "last_session", sourceTimestamp, ageSeconds, reason: "بازار بسته است؛ داده فقط برای آخرین جلسه قابل بررسی است." };
   }
   if (session.confirmedOpen && ageSeconds >= 0 && ageSeconds <= maxAgeSeconds) {
