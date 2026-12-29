@@ -11,7 +11,7 @@ import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
-import { assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
+import { appendUniqueObservation, assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
@@ -1777,18 +1777,21 @@ export default function App() {
       }));
       const recorded = observations.filter((item) => item.observation !== null);
       const missing = observations.filter((item) => item.observation === null).map((item) => item.symbol);
+      const duplicateCount = recorded.filter(({ key, observation }) =>
+        observation !== null && appendUniqueObservation(monitorHistories[key] ?? [], observation).duplicate,
+      ).length;
       if (recorded.length) {
         setMonitorHistories((previous) => {
           const next = { ...previous };
           recorded.forEach(({ key, observation }) => {
             if (!observation) return;
-            next[key] = [...(next[key] ?? []).filter((item) => item.receivedAt !== observation.receivedAt), observation].slice(-MONITOR_HISTORY_LIMIT);
+            next[key] = appendUniqueObservation(next[key] ?? [], observation).history;
           });
           return next;
         });
       }
       setMonitorStatus(
-        `نمونه ${recorded.length} از ${monitorTargetSymbols.length} نماد ثبت شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}${missing.length ? ` · ناموجود/مبهم: ${missing.join("، ")}` : ""}`,
+        `نمونه ${recorded.length - duplicateCount} از ${monitorTargetSymbols.length} نماد جدید ثبت شد؛ ${duplicateCount} تکراری کنار گذاشته شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}${missing.length ? ` · ناموجود/مبهم: ${missing.join("، ")}` : ""}`,
       );
       setWatchlistStatus(
         `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
@@ -2675,10 +2678,31 @@ export default function App() {
               </TouchableOpacity>
               <Text style={styles.detail}>{monitorStatus}</Text>
               <Text style={styles.detail}>
-                تغییر قیمت نسبت به دریافت قبلی: {monitorAssessment.priceChangePct === null ? "ناموجود" : `${formatMarketNumber(monitorAssessment.priceChangePct)}٪`}
-                {" · "}تغییر حجم: {monitorAssessment.volumeDelta === null ? "ناموجود" : formatMarketNumber(monitorAssessment.volumeDelta)}
-                {" · "}تغییر ارزش: {monitorAssessment.turnoverDelta === null ? "ناموجود" : formatMarketNumber(monitorAssessment.turnoverDelta)}
+                تغییر قیمت: {monitorAssessment.priceChangePct === null ? "ناموجود" : `${formatMarketNumber(monitorAssessment.priceChangePct)}٪`}
+                {" · "}فاصله نمونه‌ها: {monitorAssessment.elapsedMs === null ? "ناموجود" : `${formatMarketNumber(monitorAssessment.elapsedMs / 60000)} دقیقه`}
+                {" · "}نرخ حجم/دقیقه: {monitorAssessment.volumePerMinute === null ? "ناموجود" : formatMarketNumber(monitorAssessment.volumePerMinute)}
+                {" · "}نرخ ارزش/دقیقه: {monitorAssessment.turnoverPerMinute === null ? "ناموجود" : formatMarketNumber(monitorAssessment.turnoverPerMinute)}
               </Text>
+              <Text style={styles.warningText}>
+                طبقه‌بندی {monitorSymbol}: {monitorAssessment.classification === "possible_accumulation" ? "انباشت احتمالی" : monitorAssessment.classification === "possible_distribution" ? "توزیع احتمالی" : monitorAssessment.classification === "normal_turnover" ? "گردش عادی معاملات" : "داده ناکافی"}
+                {" · "}{monitorAssessment.classificationReason}
+              </Text>
+              <Text style={styles.feedbackLabel}>وضعیت رفتاری تمام نمادهای منتخب</Text>
+              {monitorTargetSymbols.map((symbol) => {
+                const key = normalizeTickerSymbol(symbol);
+                const history = monitorHistories[key] ?? [];
+                const current = history.length ? history[history.length - 1] : null;
+                const assessment = assessSymbolMonitor(current, history.slice(0, -1));
+                const label = assessment.classification === "possible_accumulation" ? "انباشت احتمالی"
+                  : assessment.classification === "possible_distribution" ? "توزیع احتمالی"
+                    : assessment.classification === "normal_turnover" ? "گردش عادی" : "داده ناکافی";
+                return (
+                  <View key={key} style={styles.watchlistRow}>
+                    <Text style={styles.watchlistSymbol}>{symbol}</Text>
+                    <Text style={styles.watchlistMeta}>{label} · نسبت فعالیت: {assessment.activityRatio === null ? "ناموجود" : `${formatMarketNumber(assessment.activityRatio)}×`}</Text>
+                  </View>
+                );
+              })}
               {monitorAssessment.alerts.length ? monitorAssessment.alerts.map((alert, index) => (
                 <Text key={index} style={styles.warningText}>• {alert}</Text>
               )) : <Text style={styles.detail}>در نمونه‌های ذخیره‌شده هشدار آستانه‌ای تازه‌ای شناسایی نشده است.</Text>}
