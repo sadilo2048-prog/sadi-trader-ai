@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgahBrowser from "./AgahBrowser";
+import PublicMarketSourcesBrowser from "./PublicMarketSourcesBrowser";
 import { prepareAgahPagesForAnalysis, type AgahPageSnapshot } from "./agah-data";
 import { analyzeAgahPortfolio } from "./agah-portfolio";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -66,7 +67,7 @@ const SymbolAttentionRow = React.memo(function SymbolAttentionRow({ item, onSele
 });
 
 
-type AppTab = "dashboard" | "radar" | "watchlist" | "symbols" | "diagnostics" | "version" | "agah";
+type AppTab = "dashboard" | "radar" | "watchlist" | "symbols" | "diagnostics" | "version" | "agah" | "sources";
 
 type AiPerformanceEvent = {
   id: string;
@@ -107,6 +108,7 @@ const TabNavigation = React.memo(function TabNavigation(props: {
     { id: "symbols", label: "نمادها", description: "فهرست و جست‌وجوی نمادهای بازار" },
     { id: "diagnostics", label: "عیب‌یابی", description: "آزمایش اتصال و گزارش‌های فنی" },
     { id: "version", label: "نسخه و به‌روزرسانی", description: "اطلاعات ساخت و کنترل نسخه" },
+    { id: "sources", label: "منابع بازار", description: "نمایش داخلی TSETMC و کدال" },
   ];
   return (
     <>
@@ -2322,11 +2324,13 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
-      <View style={[styles.container, activeTab === "agah" && styles.agahContainer]}>
+      <View style={[styles.container, (activeTab === "agah" || activeTab === "sources") && styles.agahContainer]}>
         <TabNavigation activeTab={activeTab} onSelect={handleTabSelect} onResetSelectedSymbol={setSelectedSymbol} />
 
         <ScrollView contentContainerStyle={styles.pageContainer} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-        {activeTab === "agah" ? (
+        {activeTab === "sources" ? (
+          <PublicMarketSourcesBrowser />
+        ) : activeTab === "agah" ? (
           <AgahBrowser
             initialPages={agahPageSnapshots}
             onPageRead={setAgahPageSnapshots}
