@@ -24,6 +24,7 @@ on:
       - "mobile/codal-client.ts"
       - "mobile/tsetmc-client.ts"
       - "mobile/market-data-pipeline.ts"
+      - "mobile/tsetmc-marketwatch-enrichment.ts"
       - "mobile/market-data-pipeline.test.ts"
       - "mobile/fmli-monitor.ts"
       - "mobile/fmli-monitor.test.ts"
