@@ -88,7 +88,7 @@ async function run() {
     20,
     async () => { detailCapReads += 1; return null; },
   );
-  assert(detailCapReads === 6 && manySymbols[6].detailError?.includes("6 نماد اول"), "latest full Codal details must be capped while all symbol notice metadata remains available");
+  assert(detailCapReads === 6 && manySymbols[6].detailError?.includes("6 نماد اول") === true, "latest full Codal details must be capped while all symbol notice metadata remains available");
   assert(manySymbols.length === 7 && manySymbols.every((item) => item.status === "ok"), "Codal notice metadata must still cover every selected symbol");
 
   const capped = await fetchCodalWatchlist(["A", "B", "C"], async (symbol) => ({
