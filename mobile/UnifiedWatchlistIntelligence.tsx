@@ -17,6 +17,7 @@ import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
 import {
   askOfflineAssistant,
+  getOfflineInferenceDiagnostics,
   downloadOfflineModel,
   getOfflineModelStatus,
   loadOfflineModel,
@@ -198,11 +199,23 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       if (!mountedRef.current) return;
       if (currentModelStatus.loaded) {
         setAnalysisStatus("داده‌ها آماده‌اند؛ دستیار آفلاین در حال تفسیر همه نمادهای واچ‌لیست است...");
-        const answer = await askOfflineAssistant(
-          "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
-          evidence,
-        );
-        if (mountedRef.current) setOfflineAnswer(answer || "مدل آفلاین پاسخ متنی تولید نکرد؛ گزارش محاسباتی در دسترس است.");
+        setOfflineAnswer("");
+        try {
+          const answer = await askOfflineAssistant(
+            "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
+            evidence,
+            (token) => {
+              if (mountedRef.current) setOfflineAnswer((previous) => previous + token);
+            },
+          );
+          if (mountedRef.current) setOfflineAnswer(answer);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
+          if (mountedRef.current) {
+            setAnalysisError(`خطای دستیار آفلاین: ${message}`);
+            setOfflineAnswer(`دستیار آفلاین در این نوبت نتوانست پاسخ معتبر تولید کند. علت فنی: ${message} گزارش محاسباتی و داده‌های آنلاین همچنان در دسترس‌اند؛ هیچ نتیجه زبانی ساختگی جایگزین نشده است.`);
+          }
+        }
       } else {
         if (mountedRef.current) {
           setOfflineAnswer("موتور محاسباتی آنلاین اجرا شد؛ برای تفسیر زبانی خودکار، مدل آفلاین باید یک‌بار دانلود و بارگذاری شود. تا آن زمان گزارش مستند محاسباتی در همین صفحه نمایش داده می‌شود.");
@@ -286,6 +299,11 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   };
 
   const copyFullReport = async () => {
+    const inference = getOfflineInferenceDiagnostics();
+    if (inference.status === "running") {
+      setCopyStatus("دستیار آفلاین هنوز در حال تولید پاسخ است؛ پس از پایان استنتاج دوباره گزارش کامل را کپی کنید.");
+      return;
+    }
     const text = [
       reportText,
       "",
@@ -295,6 +313,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       `وضعیت snapshot: ${snapshot?.status ?? "ناموجود"}`,
       `آخرین دریافت اصلی: ${snapshot?.receivedAt ?? "ناموجود"}`,
       `وضعیت مدل: ${modelStatus?.loaded ? "loaded" : modelStatus?.downloaded ? "downloaded_not_loaded" : "not_downloaded"}`,
+      `تشخیص استنتاج: ${JSON.stringify(getOfflineInferenceDiagnostics())}`,
       "هیچ سفارش معاملاتی ثبت، ویرایش یا لغو نشده است.",
     ].join("\n");
     try {
@@ -411,6 +430,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           {modelStatus?.loaded ? "مدل Qwen3 فعال است؛ تفسیر بر اساس payload همین اجرای پایش." : modelStatus?.downloaded ? "مدل دانلود شده و برای تحلیل زبانی باید بارگذاری شود." : `مدل ${OFFLINE_MODEL.sizeLabel} هنوز دانلود نشده است.`}
         </Text>
         {offlineAnswer ? <Text style={styles.aiText}>{offlineAnswer}</Text> : null}
+        <Text style={styles.meta}>{(() => { const d = getOfflineInferenceDiagnostics(); return `وضعیت استنتاج: ${d.status} · زمان: ${d.elapsedMs === null ? "—" : `${d.elapsedMs} ms`} · توکن callback: ${d.callbackTokenCount} · توکن خروجی: ${d.generatedTokenCount ?? "—"}`; })()}</Text>
         {modelBusy ? <Text style={styles.meta}>آماده‌سازی مدل: {modelProgress}%</Text> : null}
         {!modelStatus?.loaded ? (
           <TouchableOpacity disabled={modelBusy} onPress={() => { void activateModel(); }} style={[styles.button, modelBusy && styles.disabledButton]}>
