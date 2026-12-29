@@ -79,6 +79,10 @@ export function appendUniqueObservation(history: SymbolObservation[], observatio
   return { history: [...withoutSameReceiveTime, observation].slice(-MONITOR_HISTORY_LIMIT), duplicate: false };
 }
 
+export function deduplicateObservationHistory(history: SymbolObservation[]): SymbolObservation[] {
+  return history.reduce<SymbolObservation[]>((unique, item) => appendUniqueObservation(unique, item).history, []);
+}
+
 export function buildSymbolObservation(rows: MarketWatchNormalizedRow[], symbol: string, receivedAt: string): SymbolObservation | null {
   const target = normalizeTickerSymbol(symbol);
   if (!target) return null;
