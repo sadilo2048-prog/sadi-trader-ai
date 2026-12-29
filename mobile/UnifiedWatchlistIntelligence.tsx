@@ -111,7 +111,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           row: null,
           history: historiesRef.current[normalizeTickerSymbol(symbol)] ?? [],
         })),
-        effectiveSnapshot.rows,
+        effectiveSnapshot.error ? [] : effectiveSnapshot.rows,
       );
       setItems(nextItems);
       const deterministicReport = buildUnifiedWatchlistReport(effectiveSnapshot, nextItems);
