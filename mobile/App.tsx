@@ -1874,7 +1874,7 @@ export default function App() {
       const current = history.length ? history[history.length - 1] : null;
       const assessment = assessSymbolMonitor(current, history.slice(0, -1));
       return buildSymbolMonitorReport(symbol, history, assessment);
-    }).join("\\n\\n" + "=".repeat(48) + "\\n\\n");
+    }).join("\n\n" + "=".repeat(48) + "\n\n");
     try {
       await Clipboard.setStringAsync(report);
       const sampleCount = monitorTargetSymbols.reduce((sum, symbol) => sum + (monitorHistories[normalizeTickerSymbol(symbol)] ?? []).length, 0);
