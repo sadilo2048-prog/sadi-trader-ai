@@ -98,7 +98,10 @@ export function assessTradeReadiness(input: {
   conflictsResolved: boolean;
 }): ReadinessAssessment {
   const blockers: string[] = [];
-  if (!input.identityUnique) blockers.push("هویت نماد یکتا و بدون ابهام نیست.");
+  if (!input.identityUnique) {
+    blockers.push("هویت نماد یکتا و بدون ابهام نیست.");
+    return { state: "not_evaluable", blockers };
+  }
   if (!input.conflictsResolved || input.coverage.conflicting > 0 || input.freshness === "conflicting") {
     blockers.push("شواهد متعارض هنوز حل‌وفصل نشده‌اند.");
     return { state: "blocked_by_conflict", blockers };
