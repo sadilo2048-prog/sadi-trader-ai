@@ -144,26 +144,27 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         marketFeatures: [
           ...(baseEvidence.marketFeatures ?? []),
           { marketOverview: nextMarketOverview },
-          { codalCoverage: { requested: symbols.length, scanned: nextCodalEvidence.filter((item) => item.status !== "skipped").length, skipped: nextCodalEvidence.filter((item) => item.status === "skipped").length }, codalBySymbol: nextCodalEvidence.map((item) => ({ symbol: item.symbol, status: item.status, total: item.total, notices: item.letters.slice(0, 5).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url })) })) },
+          { codalCoverage: { requested: symbols.length, scanned: nextCodalEvidence.filter((item) => item.status !== "skipped").length, skipped: nextCodalEvidence.filter((item) => item.status === "skipped").length }, codalBySymbol: nextCodalEvidence.map((item) => ({ symbol: item.symbol, status: item.status, total: item.total, notices: item.letters.slice(0, 2).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title.slice(0, 100), sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url })) })) },
         ],
-        codalReports: nextCodalEvidence.map((item) => ({
+        codalReports: nextCodalEvidence.map((item, index) => ({
           symbol: item.symbol,
           status: item.status,
           totalNotices: item.total,
-          notices: item.letters.slice(0, 5).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title, sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml })),
-          latestReportDetails: item.details.slice(0, 1).map((detail) => ({
+          notices: item.letters.slice(0, 2).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title.slice(0, 100), sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml })),
+          latestReportDetails: index < 6 ? item.details.slice(0, 1).map((detail) => ({
             tracingNo: detail.letter.tracingNo, reportTitle: detail.reportTitle, periodMonths: detail.periodMonths,
             periodEnd: detail.periodEnd, audited: detail.audited, unitNote: detail.unitNote,
-            tables: detail.tables.slice(0, 8).map((table) => ({ title: table.title, rows: table.rows.slice(0, 20) })),
-            text: detail.text?.slice(0, 10000) ?? null, truncated: detail.truncated, status: detail.status,
-          })),
+            tables: detail.tables.slice(0, 2).map((table) => ({ title: table.title, rows: table.rows.slice(0, 4).map((row) => row.slice(0, 120)) })),
+            text: detail.text?.slice(0, 250) ?? null, truncated: detail.truncated, status: detail.status,
+          })) : [],
+          detailNotIncludedInOfflineContext: index >= 6 && item.details.length > 0,
           detailError: item.detailError,
         })),
         limitations: [
           ...baseEvidence.limitations,
           `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
           ...nextCodalEvidence.filter((item) => item.status !== "ok" || item.detailError).map((item) => `کدال ${item.symbol}: ${item.status}${item.error ? ` · ${item.error}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}`),
-          "برای هر نماد، فراداده پنج اطلاعیه اخیر و در صورت دسترسی متن/جداول آخرین اطلاعیه دریافت می‌شود؛ پیوست‌های مستقل و همه صفحات تاریخی هنوز پوشش کامل ندارند.",
+          "برای همه نمادها دو اطلاعیه اخیر و برای شش نماد اول جزئیات محدود آخرین گزارش به payload مدل افزوده می‌شود تا از پرشدن context مدل ۴۰۹۶ توکنی جلوگیری شود؛ پیوست‌های مستقل و همه صفحات تاریخی هنوز پوشش کامل ندارند.",
         ],
       };
       setReportText(deterministicReport);
