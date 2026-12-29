@@ -116,6 +116,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       setItems(nextItems);
       const deterministicReport = buildUnifiedWatchlistReport(effectiveSnapshot, nextItems);
       const evidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
+      setReportText(deterministicReport);
 
       setAnalysisStatus(
         effectiveSnapshot.status === "unavailable"
@@ -145,6 +146,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       }
       if (mountedRef.current) setModelStatus(currentModelStatus);
 
+      if (!mountedRef.current) return;
       if (currentModelStatus.loaded) {
         setAnalysisStatus("داده‌ها آماده‌اند؛ دستیار آفلاین در حال تفسیر همه نمادهای واچ‌لیست است...");
         const answer = await askOfflineAssistant(
