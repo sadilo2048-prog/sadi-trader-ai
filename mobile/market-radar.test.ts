@@ -1,5 +1,5 @@
 import { assessTradingOpportunity, filterMarketAttention, rankMarketAttention } from "./market-radar";
-import "./opportunity-engine.test";
+import "./opportunity-engine.test"; // Keep opportunity scoring in the CI test path.
 import { normalizeMarketWatchRows } from "./marketwatch";
 
 function assert(condition: boolean, message: string): void {
