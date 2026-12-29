@@ -1,4 +1,4 @@
-import { fetchMarketSnapshot, TSETMC_MARKETWATCH_ENDPOINT } from "./market-data-pipeline";
+import { fetchMarketSnapshot, TSETMC_DAILY_ALL_ENDPOINT, TSETMC_MARKETWATCH_ENDPOINT } from "./market-data-pipeline";
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -24,19 +24,28 @@ async function run() {
   };
   const ready = await fetchMarketSnapshot({
     fetcher: async (url, init) => {
-      assert(url === TSETMC_MARKETWATCH_ENDPOINT, "must call the direct public TSETMC endpoint");
       const headers = (init?.headers ?? {}) as Record<string, string>;
-      assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.2", "request must identify the app consistently with the other TSETMC client");
       assert(headers.Referer === "https://www.tsetmc.com/", "request must include the official TSETMC referer");
-      return response(JSON.stringify(payload));
+      if (url === TSETMC_MARKETWATCH_ENDPOINT) {
+        assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.2", "MarketWatch request must identify the app consistently");
+        return response(JSON.stringify(payload));
+      }
+      assert(url === TSETMC_DAILY_ALL_ENDPOINT, "must call the TSETMC all-instrument daily-close cross-check");
+      return response(JSON.stringify({ closingPriceDailyAllInst: [
+        { insCode: "123", dEven: 20261226, hEven: 105958, pClosing: 1190 },
+        { insCode: "789", dEven: 20261226, hEven: 110203, pClosing: 491 },
+      ] }));
     },
     now: fixedNow,
   });
   assert(ready.status === "ready", "well-formed named market rows should be ready when there are no ticker collisions");
   assert(ready.recordCount === 4 && ready.symbolCount === 3, "record and symbol counts must be reported separately");
   assert(ready.exactDuplicateRowsRemoved === 1 && ready.rows.length === 3, "only exact duplicate rows should be removed");
-  assert(ready.timestampEvidence.candidateUnverified === 1, "complete source event time must remain an unverified candidate");
-  assert(ready.timestampEvidence.missing === 2, "zero-date clock-only rows must count as missing full timestamps, not invalid timestamps");
+  assert(ready.timestampEvidence.candidateUnverified === 2, "MarketWatch and price-matched daily-all timestamps must remain unverified candidates");
+  assert(ready.timestampEvidence.missing === 1, "unmatched zero-date clock-only rows must count as missing full timestamps");
+  assert(ready.timestampEvidence.dailyAllMatched === 2 && ready.timestampEvidence.dailyAllFallbackApplied === 1, "daily-all fallback must require exact instrument and close-price match");
+  assert(ready.timestampEvidence.dailyAllPriceMismatch === 1, "daily-all price conflicts must be rejected");
+  assert(ready.rows.find((row) => row.instrumentCode === "123")?.sourceEventDate === "2026-12-26", "matching daily-all date should fill a missing MarketWatch date");
   assert(ready.qualityNotes.some((note) => note.includes("فقط ساعت") && note.includes("1")), "clock-only observations must be explicitly disclosed");
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
