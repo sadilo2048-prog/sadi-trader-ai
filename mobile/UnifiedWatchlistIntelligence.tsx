@@ -54,8 +54,8 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   const historiesRef = useRef(histories);
   const onSnapshotRef = useRef(onSnapshot);
   const runningRef = useRef(false);
+  const pendingRunRef = useRef(false);
   const mountedRef = useRef(true);
-  const modelStatusRef = useRef<OfflineModelStatus | null>(null);
   const [snapshot, setSnapshot] = useState<MarketSnapshot | null>(null);
   const [items, setItems] = useState<ReturnType<typeof buildOpportunityResearch>>([]);
   const [analysisStatus, setAnalysisStatus] = useState("در انتظار آماده‌شدن واچ‌لیست...");
@@ -66,6 +66,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   const [modelBusy, setModelBusy] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
   const [copyStatus, setCopyStatus] = useState("");
+  const [reportText, setReportText] = useState("");
 
   watchlistRef.current = watchlist;
   historiesRef.current = histories;
@@ -73,7 +74,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
 
   const runAnalysis = useCallback(async () => {
     const symbols = watchlistRef.current;
-    if (runningRef.current) return;
+    if (runningRef.current) { pendingRunRef.current = true; return; }
     if (!symbols.length) {
       setAnalysisStatus("واچ‌لیست خالی است؛ ابتدا نماد اضافه کنید.");
       setItems([]);
@@ -142,7 +143,6 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           if (mountedRef.current) setModelBusy(false);
         }
       }
-      modelStatusRef.current = currentModelStatus;
       if (mountedRef.current) setModelStatus(currentModelStatus);
 
       if (currentModelStatus.loaded) {
@@ -174,16 +174,17 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       }
     } finally {
       runningRef.current = false;
+      if (pendingRunRef.current && mountedRef.current) {
+        pendingRunRef.current = false;
+        setTimeout(() => { if (mountedRef.current) void runAnalysis(); }, 0);
+      }
     }
   }, []);
-
-  const [reportText, setReportText] = useState("");
 
   useEffect(() => {
     mountedRef.current = true;
     void getOfflineModelStatus().then((status) => {
       if (!mountedRef.current) return;
-      modelStatusRef.current = status;
       setModelStatus(status);
     }).catch(() => undefined);
     return () => {
@@ -221,7 +222,6 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       }
       await loadOfflineModel();
       const next = await getOfflineModelStatus();
-      modelStatusRef.current = next;
       setModelStatus(next);
       automaticModelLoadAttempted = true;
       setAnalysisStatus("مدل آفلاین آماده شد؛ تحلیل مشترک دوباره اجرا می‌شود.");
