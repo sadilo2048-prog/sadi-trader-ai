@@ -1,7 +1,10 @@
 import { normalizeMarketWatchRows, type MarketWatchNormalizedRow } from "./marketwatch";
+import { enrichMarketWatchTimestamps } from "./tsetmc-marketwatch-enrichment";
 
 export const TSETMC_MARKETWATCH_ENDPOINT =
   "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0";
+
+export const TSETMC_DAILY_ALL_ENDPOINT = "https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyAllInst";
 
 export type MarketSnapshotStatus = "ready" | "partial" | "unavailable";
 
@@ -22,6 +25,11 @@ export type MarketSnapshot = {
     invalid: number;
     missing: number;
     verified: 0;
+    dailyAllMatched: number;
+    dailyAllFallbackApplied: number;
+    dailyAllPriceMismatch: number;
+    dailyAllAmbiguousIds: number;
+    dailyAllUnavailable: boolean;
   };
   rows: MarketWatchNormalizedRow[];
   tradeSignalsAllowed: false;
@@ -92,7 +100,7 @@ function emptySnapshot(
     symbolCount: 0,
     exactDuplicateRowsRemoved: 0,
     ambiguousSymbolGroups: 0,
-    timestampEvidence: { candidateUnverified: 0, invalid: 0, missing: 0, verified: 0 },
+    timestampEvidence: { candidateUnverified: 0, invalid: 0, missing: 0, verified: 0, dailyAllMatched: 0, dailyAllFallbackApplied: 0, dailyAllPriceMismatch: 0, dailyAllAmbiguousIds: 0, dailyAllUnavailable: true },
     rows: [],
     tradeSignalsAllowed: false,
     error,
@@ -152,7 +160,39 @@ export async function fetchMarketSnapshot(
       return emptySnapshot(startedAt, receivedAt, durationMs, "ساختار ردیف‌های MarketWatch در پاسخ پیدا نشد.", response.status);
     }
 
-    const deduplicated = deduplicateExactRows(rawRows);
+    let dailyAllRows: Record<string, unknown>[] = [];
+    let dailyAllUnavailable = false;
+    try {
+      const dailyResponse = await (options.fetcher ?? fetch)(TSETMC_DAILY_ALL_ENDPOINT, {
+        method: "GET",
+        headers: {
+          Accept: "application/json, text/plain, */*",
+          "Cache-Control": "no-cache",
+          Pragma: "no-cache",
+          "User-Agent": "SADI-TRADER-AI/0.8.2",
+          Referer: "https://www.tsetmc.com/",
+        },
+        signal: controller.signal,
+      });
+      if (dailyResponse.ok) {
+        const dailyBody = await dailyResponse.text();
+        if (dailyBody.trim()) {
+          const dailyPayload: unknown = JSON.parse(dailyBody);
+          if (isRecord(dailyPayload)) {
+            const candidate = dailyPayload.closingPriceDailyAllInst ?? dailyPayload.closingPriceDailyAllInstDto ?? dailyPayload.data;
+            if (Array.isArray(candidate)) dailyAllRows = candidate.filter(isRecord);
+          }
+        }
+        dailyAllUnavailable = dailyAllRows.length === 0;
+      } else {
+        dailyAllUnavailable = true;
+      }
+    } catch {
+      dailyAllUnavailable = true;
+    }
+
+    const enrichment = enrichMarketWatchTimestamps(rawRows, dailyAllRows);
+    const deduplicated = deduplicateExactRows(enrichment.rows);
     const rows = normalizeMarketWatchRows(deduplicated.rows);
     const namedRows = rows.filter((row) => row.symbol.length > 0);
     const groups = new Map<string, number>();
@@ -163,6 +203,11 @@ export async function fetchMarketSnapshot(
       invalid: rows.filter((row) => row.sourceTimestampStatus === "invalid").length,
       missing: rows.filter((row) => row.sourceTimestampStatus === "not_provided").length,
       verified: 0 as const,
+      dailyAllMatched: enrichment.stats.matchedInstruments,
+      dailyAllFallbackApplied: enrichment.stats.fallbackApplied,
+      dailyAllPriceMismatch: enrichment.stats.priceMismatch,
+      dailyAllAmbiguousIds: enrichment.stats.ambiguousDailyIds,
+      dailyAllUnavailable,
     };
     const status: MarketSnapshotStatus = namedRows.length
       ? ambiguousSymbolGroups > 0 || namedRows.length < Math.max(1, Math.ceil(deduplicated.rows.length * 0.8))
@@ -191,6 +236,8 @@ export async function fetchMarketSnapshot(
         "زمان دریافت گوشی با زمان ثبت‌شده در منبع تفاوت دارد و جایگزین آن نیست.",
         `زمان نامزدِ تأییدنشده: ${timestampEvidence.candidateUnverified}؛ زمان نامعتبر: ${timestampEvidence.invalid}؛ زمان مفقود: ${timestampEvidence.missing}.`,
         "هیچ timestamp منبع در این مرحله به‌طور مستقل تأیید نشده است؛ تازگی بازار نامشخص می‌ماند.",
+        `تطبیق endpoint روزانه همه نمادها: ${enrichment.stats.matchedInstruments}؛ تکمیل تاریخ با تطبیق کد ابزار و قیمت پایانی یکسان: ${enrichment.stats.fallbackApplied}؛ اختلاف قیمت: ${enrichment.stats.priceMismatch}؛ شناسه‌های تکراری مبهم: ${enrichment.stats.ambiguousDailyIds}؛ عدم دسترسی: ${dailyAllUnavailable}.`,
+        "تاریخ تکمیل‌شده فقط نامزد تأییدنشده از همان منبع TSETMC است و تازگی مستقل یا timestamp زنده محسوب نمی‌شود.",
         `ردیف تکراری کاملاً یکسان حذف‌شده: ${deduplicated.removed}؛ گروه نمادهای چندردیفی/مبهم: ${ambiguousSymbolGroups}.`,
         "پردازش و نرمال‌سازی در حافظه گوشی انجام می‌شود؛ هیچ payload به سرور SADI ارسال نمی‌شود.",
         "این endpoint عمومی و مستندنشده است؛ ممکن است محدود، مسدود یا تغییر کند.",
