@@ -10,7 +10,7 @@ Branch: `prototype/market-intelligence-unified-sources-2026-12-29`
 - Missing MarketWatch event dates may be cross-checked against `GetClosingPriceDailyAllInst`, but only when the instrument code is unique and the positive closing price matches exactly.
 - The cross-check remains same-provider evidence. It does **not** promote a timestamp to independently verified or prove that a quote is live.
 - Market-wide context is fetched separately from `GetMarketOverview/0`; unknown response schemas are surfaced rather than guessed.
-- Codal notices are scanned sequentially for each selected watchlist symbol (up to 20 per pass) to respect public-service request limits. The five latest notice summaries and the latest report detail (when available) are included in the unified report and offline assistant evidence.
+- Codal notices are scanned sequentially for each selected watchlist symbol (up to 20 per pass) to respect public-service request limits. Five latest notice summaries are retained per symbol; latest report detail is read for the first six symbols to bound network time and the 4096-token offline model context. The unified report and UI retain the fetched detail.
 - The latest Codal detail may include extracted report text and tables. Independent attachments and all historical report pages are not yet guaranteed to be covered.
 - TSETMC and Codal websites are available in an embedded read-only WebView. The WebView is for viewing only; ingestion is independent of whether the page is open.
 - Agah remains read-only. No order placement, edit, or cancellation is implemented or authorized.
