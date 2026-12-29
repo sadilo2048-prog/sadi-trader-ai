@@ -137,27 +137,27 @@ export async function fetchMarketSnapshot(
       signal: controller.signal,
     });
     receivedHttpStatus = response.status;
-    const receivedAt = now();
-    const durationMs = Math.max(0, receivedAt.getTime() - startedAt.getTime());
+    const marketWatchReceivedAt = now();
+    const marketWatchDurationMs = Math.max(0, marketWatchReceivedAt.getTime() - startedAt.getTime());
     if (!response.ok) {
-      return emptySnapshot(startedAt, receivedAt, durationMs, `HTTP ${response.status}`, response.status);
+      return emptySnapshot(startedAt, marketWatchReceivedAt, marketWatchDurationMs, `HTTP ${response.status}`, response.status);
     }
 
     const body = await response.text();
     if (!body.trim()) {
-      return emptySnapshot(startedAt, receivedAt, durationMs, "پاسخ منبع خالی است.", response.status);
+      return emptySnapshot(startedAt, marketWatchReceivedAt, marketWatchDurationMs, "پاسخ منبع خالی است.", response.status);
     }
 
     let payload: unknown;
     try {
       payload = JSON.parse(body);
     } catch {
-      return emptySnapshot(startedAt, receivedAt, durationMs, "پاسخ منبع JSON معتبر نیست.", response.status);
+      return emptySnapshot(startedAt, marketWatchReceivedAt, marketWatchDurationMs, "پاسخ منبع JSON معتبر نیست.", response.status);
     }
 
     const rawRows = extractRows(payload);
     if (!rawRows.length) {
-      return emptySnapshot(startedAt, receivedAt, durationMs, "ساختار ردیف‌های MarketWatch در پاسخ پیدا نشد.", response.status);
+      return emptySnapshot(startedAt, marketWatchReceivedAt, marketWatchDurationMs, "ساختار ردیف‌های MarketWatch در پاسخ پیدا نشد.", response.status);
     }
 
     let dailyAllRows: Record<string, unknown>[] = [];
@@ -190,6 +190,9 @@ export async function fetchMarketSnapshot(
     } catch {
       dailyAllUnavailable = true;
     }
+
+    const receivedAt = now();
+    const durationMs = Math.max(0, receivedAt.getTime() - startedAt.getTime());
 
     const initialDeduplication = deduplicateExactRows(rawRows);
     const enrichment = enrichMarketWatchTimestamps(initialDeduplication.rows, dailyAllRows);
