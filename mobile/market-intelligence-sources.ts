@@ -141,7 +141,8 @@ export async function fetchTsetmcMarketOverview(
 
 /**
  * Queries Codal sequentially to respect public-service rate limits. The five latest
- * notice summaries and one latest report detail are collected for each selected symbol.
+ * notice summaries are collected for every selected symbol; latest report details are
+ * read only for the first six symbols to bound network time and the offline model context.
  */
 export async function fetchCodalWatchlist(
   symbols: string[],
