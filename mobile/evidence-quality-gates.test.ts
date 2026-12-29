@@ -22,6 +22,8 @@ const noSession = assessEvidenceFreshness(recent, now, { confirmedOpen: false, c
 assert(noSession.state === "recent_unverified", "fresh timestamp without independent session confirmation must not be live");
 const closed = assessEvidenceFreshness(recent, now, { confirmedOpen: false, confirmedClosed: true });
 assert(closed.state === "last_session", "closed market must be labeled last-session data");
+const veryOldClosed = assessEvidenceFreshness("2026-12-20T08:00:00Z", now, { confirmedOpen: false, confirmedClosed: true });
+assert(veryOldClosed.state === "stale", "a closed market must not make an old quote look like the last session");
 const stale = assessEvidenceFreshness("2026-12-29T08:00:00Z", now, { confirmedOpen: true, confirmedClosed: false });
 assert(stale.state === "stale", "old source timestamp must be stale");
 const future = assessEvidenceFreshness("2026-12-30T11:00:00Z", now, { confirmedOpen: true, confirmedClosed: false });
