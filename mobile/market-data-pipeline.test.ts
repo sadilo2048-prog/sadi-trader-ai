@@ -44,7 +44,7 @@ async function run() {
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
   assert(ready.timestampEvidence.dailyAllMatched === 2, "daily-all endpoint must match instruments by unique code");
-  assert(ready.timestampEvidence.dailyAllFallbackApplied === 2, "date fallback must require exact positive closing-price match");
+  assert(ready.timestampEvidence.dailyAllFallbackApplied === 1, "date fallback must require exact positive closing-price match and only fill missing source dates");
   assert(ready.timestampEvidence.verified === 0, "same-provider cross-check must not claim independent verification");
 
   const ambiguous = await fetchMarketSnapshot({
