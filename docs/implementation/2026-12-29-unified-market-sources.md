@@ -29,6 +29,8 @@ feed the unified watchlist intelligence component. It adds source observations, 
 - Codal requests are sequential and capped at 20 unique symbols per pass; excess symbols are explicitly marked skipped.
 - Exact instrument identity and exact positive close-price match are required for daily-all timestamp fallback.
 - Same-provider timestamp enrichment remains `candidate_unverified`; `verified` remains zero.
+- A zero/missing TSETMC event date with a valid clock is preserved as time-only evidence; it is never promoted to a complete timestamp.
+- Offline Qwen output streams to the UI, and inference diagnostics record callback/output token counts, elapsed time, parser output, and technical errors. If inference fails, the deterministic report remains available.
 - No missing data is interpreted as zero, and no score is described as probability of profit.
 - No broker order is submitted, edited, or cancelled.
 
