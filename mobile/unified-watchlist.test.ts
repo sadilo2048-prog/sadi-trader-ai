@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+import * as assert from "node:assert/strict";
 import { buildUnifiedWatchlistEvidence, buildUnifiedWatchlistReport } from "./unified-watchlist";
 import type { MarketSnapshot } from "./market-data-pipeline";
 import type { OpportunityResearchItem } from "./opportunity-engine";
