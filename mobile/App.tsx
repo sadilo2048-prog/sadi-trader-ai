@@ -11,7 +11,7 @@ import { fetchMarketSnapshot } from "./market-data-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
-import { assessFmliMonitor, buildFmliObservation, FMLI_MONITOR_INTERVAL_MS, FMLI_HISTORY_LIMIT, type FmliObservation } from "./fmli-monitor";
+import { assessSymbolMonitor, buildSymbolObservation, buildSymbolMonitorReport, MONITOR_INTERVAL_MS, MONITOR_HISTORY_LIMIT, FMLI_SYMBOL, type SymbolObservation } from "./fmli-monitor";
 import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineModelStatus, loadOfflineModel, unloadOfflineModel, type OfflineModelStatus } from "./offline-model";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
@@ -36,7 +36,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.5";
+const APP_VERSION = "0.7.6";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -80,7 +80,8 @@ type AiPerformanceEvent = {
 };
 
 const AI_PERFORMANCE_STORAGE_KEY = "sadi.trader.ai.performance.v1";
-const FMLI_HISTORY_STORAGE_KEY = "sadi.trader.ai.fmli-history.v1";
+const MONITOR_HISTORY_STORAGE_KEY = "sadi.trader.ai.symbol-monitor-history.v2";
+const LEGACY_FMLI_HISTORY_STORAGE_KEY = "sadi.trader.ai.fmli-history.v1";
 
 const TabNavigation = React.memo(function TabNavigation(props: {
   activeTab: AppTab;
@@ -1152,10 +1153,14 @@ export default function App() {
   const [watchlistStatus, setWatchlistStatus] = useState("در حال بارگذاری واچ‌لیست...");
   const [watchlistLoaded, setWatchlistLoaded] = useState(false);
   const [watchlistRefreshing, setWatchlistRefreshing] = useState(false);
-  const [fmliMonitoring, setFmliMonitoring] = useState(false);
-  const [fmliHistory, setFmliHistory] = useState<FmliObservation[]>([]);
-  const [fmliHistoryLoaded, setFmliHistoryLoaded] = useState(false);
-  const [fmliMonitorStatus, setFmliMonitorStatus] = useState("پایش فملی خاموش است.");
+  const [monitoringEnabled, setMonitoringEnabled] = useState(false);
+  const [monitorSymbol, setMonitorSymbol] = useState(FMLI_SYMBOL);
+  const [monitorSymbolInput, setMonitorSymbolInput] = useState(FMLI_SYMBOL);
+  const [monitorHistories, setMonitorHistories] = useState<Record<string, SymbolObservation[]>>({});
+  const [monitorHistoryLoaded, setMonitorHistoryLoaded] = useState(false);
+  const [monitorStatus, setMonitorStatus] = useState("پایش نماد خاموش است.");
+  const monitorSymbolKey = normalizeTickerSymbol(monitorSymbol);
+  const monitorHistory = monitorHistories[monitorSymbolKey] ?? [];
   const [offlineModelStatus, setOfflineModelStatus] = useState<OfflineModelStatus | null>(null);
   const [offlineModelBusy, setOfflineModelBusy] = useState(false);
   const [offlineModelProgress, setOfflineModelProgress] = useState(0);
@@ -1757,12 +1762,15 @@ export default function App() {
       }
       setMarketRows(rows);
       setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
-      const observation = buildFmliObservation(rows, snapshot.receivedAt);
+      const observation = buildSymbolObservation(rows, monitorSymbol, snapshot.receivedAt);
       if (observation) {
-        setFmliHistory((previous) => [...previous.filter((item) => item.receivedAt !== observation.receivedAt), observation].slice(-FMLI_HISTORY_LIMIT));
-        setFmliMonitorStatus(`آخرین snapshot فملی ثبت شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}`);
+        setMonitorHistories((previous) => ({
+          ...previous,
+          [monitorSymbolKey]: [...(previous[monitorSymbolKey] ?? []).filter((item) => item.receivedAt !== observation.receivedAt), observation].slice(-MONITOR_HISTORY_LIMIT),
+        }));
+        setMonitorStatus(`آخرین نمونه ${monitorSymbol} ثبت شد: ${new Date(snapshot.receivedAt).toLocaleTimeString("fa-IR")}`);
       } else {
-        setFmliMonitorStatus("فملی در داده فعلی پیدا نشد یا شناسه نماد مبهم است؛ این نوبت ثبت نشد.");
+        setMonitorStatus(`${monitorSymbol} در داده فعلی پیدا نشد یا شناسه نماد مبهم است؛ این نوبت ثبت نشد.`);
       }
       setWatchlistStatus(
         `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
@@ -1778,38 +1786,78 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    AsyncStorage.getItem(FMLI_HISTORY_STORAGE_KEY).then((raw) => {
+    const loadHistory = async () => {
+      const current = await AsyncStorage.getItem(MONITOR_HISTORY_STORAGE_KEY);
+      const raw = current ?? await AsyncStorage.getItem(LEGACY_FMLI_HISTORY_STORAGE_KEY);
       if (!mounted) return;
       if (raw) {
         try {
           const parsed: unknown = JSON.parse(raw);
-          if (Array.isArray(parsed)) setFmliHistory(parsed.filter((item): item is FmliObservation => Boolean(item) && typeof item === "object" && typeof (item as FmliObservation).receivedAt === "string" && (item as FmliObservation).symbol === "فملی"));
-        } catch { setFmliMonitorStatus("تاریخچه ذخیره‌شده قابل خواندن نبود؛ پایش با snapshot جدید آغاز می‌شود."); }
+          if (Array.isArray(parsed)) {
+            const legacy = parsed.filter((item): item is SymbolObservation =>
+              Boolean(item) && typeof item === "object" && typeof (item as SymbolObservation).receivedAt === "string" &&
+              normalizeTickerSymbol((item as SymbolObservation).symbol) === normalizeTickerSymbol(FMLI_SYMBOL));
+            setMonitorHistories({ [normalizeTickerSymbol(FMLI_SYMBOL)]: legacy.slice(-MONITOR_HISTORY_LIMIT) });
+          } else if (parsed && typeof parsed === "object") {
+            const restored: Record<string, SymbolObservation[]> = {};
+            Object.entries(parsed as Record<string, unknown>).forEach(([key, value]) => {
+              if (!Array.isArray(value)) return;
+              const valid = value.filter((item): item is SymbolObservation =>
+                Boolean(item) && typeof item === "object" && typeof (item as SymbolObservation).receivedAt === "string" &&
+                typeof (item as SymbolObservation).symbol === "string");
+              if (valid.length) restored[normalizeTickerSymbol(key)] = valid.slice(-MONITOR_HISTORY_LIMIT);
+            });
+            setMonitorHistories(restored);
+          }
+        } catch { setMonitorStatus("تاریخچه ذخیره‌شده قابل خواندن نبود؛ پایش با نمونه جدید آغاز می‌شود."); }
       }
-      setFmliHistoryLoaded(true);
-    }).catch(() => { if (mounted) { setFmliMonitorStatus("خواندن تاریخچه پایش ناموفق بود."); setFmliHistoryLoaded(true); } });
+      setMonitorHistoryLoaded(true);
+    };
+    void loadHistory().catch(() => { if (mounted) { setMonitorStatus("خواندن تاریخچه پایش ناموفق بود."); setMonitorHistoryLoaded(true); } });
     return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
-    if (!fmliHistoryLoaded) return;
-    void AsyncStorage.setItem(FMLI_HISTORY_STORAGE_KEY, JSON.stringify(fmliHistory)).catch(() => setFmliMonitorStatus("ذخیره تاریخچه فملی ناموفق بود."));
-  }, [fmliHistory, fmliHistoryLoaded]);
+    if (!monitorHistoryLoaded) return;
+    void AsyncStorage.setItem(MONITOR_HISTORY_STORAGE_KEY, JSON.stringify(monitorHistories))
+      .catch(() => setMonitorStatus("ذخیره تاریخچه نمادها ناموفق بود."));
+  }, [monitorHistories, monitorHistoryLoaded]);
 
   useEffect(() => {
-    if (!fmliMonitoring) return;
+    if (!monitoringEnabled) return;
     const run = () => { if (AppState.currentState === "active") void refreshWatchlistSnapshotRef.current(); };
     run();
-    const timer = setInterval(run, FMLI_MONITOR_INTERVAL_MS);
+    const timer = setInterval(run, MONITOR_INTERVAL_MS);
     const subscription = AppState.addEventListener("change", (state) => { if (state === "active") run(); });
-    setFmliMonitorStatus("پایش دوره‌ای فعال است؛ هر ۵ دقیقه هنگام بازبودن برنامه snapshot دریافت می‌شود.");
+    setMonitorStatus(`پایش ${monitorSymbol} فعال است؛ هر ۵ دقیقه هنگام بازبودن برنامه نمونه دریافت می‌شود.`);
     return () => { clearInterval(timer); subscription.remove(); };
-  }, [fmliMonitoring]);
+  }, [monitoringEnabled, monitorSymbol]);
 
-  const fmliAssessment = useMemo(() => {
-    const current = fmliHistory.length ? fmliHistory[fmliHistory.length - 1] : null;
-    return assessFmliMonitor(current, fmliHistory.slice(0, -1));
-  }, [fmliHistory]);
+  const monitorAssessment = useMemo(() => {
+    const current = monitorHistory.length ? monitorHistory[monitorHistory.length - 1] : null;
+    return assessSymbolMonitor(current, monitorHistory.slice(0, -1));
+  }, [monitorHistory]);
+
+  const applyMonitorSymbol = () => {
+    const normalized = normalizeWatchlistSymbol(monitorSymbolInput);
+    if (!normalized) {
+      setMonitorStatus("نماد واردشده معتبر نیست.");
+      return;
+    }
+    setMonitorSymbol(normalized);
+    setMonitorSymbolInput(normalized);
+    setMonitorStatus(`نماد پایش به ${normalized} تغییر کرد؛ تاریخچه قبلی هر نماد جداگانه حفظ می‌شود.`);
+  };
+
+  const copyMonitorReport = async () => {
+    const report = buildSymbolMonitorReport(monitorSymbol, monitorHistory, monitorAssessment);
+    try {
+      await Clipboard.setStringAsync(report);
+      setMonitorStatus(`گزارش کامل ${monitorSymbol} با ${monitorHistory.length} نمونه کپی شد.`);
+    } catch {
+      setMonitorStatus("کپی گزارش ناموفق بود؛ دوباره تلاش کنید.");
+    }
+  };
 
   const runPairedSampling = async () => {
     setSampling(true);
@@ -2564,29 +2612,59 @@ export default function App() {
 
             <View style={styles.card}>
               <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>رادار پایش فملی</Text>
-                <Text style={styles.status}>{fmliHistory.length} snapshot</Text>
+                <Text style={styles.cardTitle}>رادار پایش نماد</Text>
+                <Text style={styles.status}>{monitorHistory.length} نمونه</Text>
               </View>
+              <Text style={styles.feedbackLabel}>نماد مورد پایش</Text>
+              <View style={styles.watchlistInputRow}>
+                <TextInput
+                  value={monitorSymbolInput}
+                  onChangeText={setMonitorSymbolInput}
+                  placeholder="نماد؛ مثلاً فملی یا فولاد"
+                  placeholderTextColor="#77736a"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  textAlign="right"
+                  returnKeyType="done"
+                  onSubmitEditing={applyMonitorSymbol}
+                  style={[styles.watchlistInput, { flex: 1 }]}
+                />
+                <TouchableOpacity accessibilityRole="button" onPress={applyMonitorSymbol} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryButtonText}>اعمال</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.watchlistPreviewRow}>
+                {[...new Set([FMLI_SYMBOL, ...watchlist, ...marketRows.slice(0, 14).map((row) => row.symbol)])].slice(0, 16).map((symbol) => (
+                  <TouchableOpacity key={symbol} accessibilityRole="button" onPress={() => { setMonitorSymbol(symbol); setMonitorSymbolInput(symbol); }} style={styles.secondaryButton}>
+                    <Text style={styles.secondaryButtonText}>{symbol}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.detail}>نماد فعال: {monitorSymbol} · تاریخچه این نماد از سایر نمادها جداست.</Text>
               <TouchableOpacity
                 accessibilityRole="button"
-                onPress={() => setFmliMonitoring((enabled) => !enabled)}
-                style={[styles.button, fmliMonitoring && styles.buttonDisabled]}
+                onPress={() => setMonitoringEnabled((enabled) => !enabled)}
+                style={[styles.button, monitoringEnabled && styles.buttonDisabled]}
               >
-                <Text style={styles.buttonText}>{fmliMonitoring ? "توقف پایش خودکار فملی" : "شروع پایش خودکار فملی"}</Text>
+                <Text style={styles.buttonText}>{monitoringEnabled ? `توقف پایش خودکار ${monitorSymbol}` : `شروع پایش خودکار ${monitorSymbol}`}</Text>
               </TouchableOpacity>
-              <Text style={styles.detail}>{fmliMonitorStatus}</Text>
+              <Text style={styles.detail}>{monitorStatus}</Text>
               <Text style={styles.detail}>
-                تغییر قیمت نسبت به دریافت قبلی: {fmliAssessment.priceChangePct === null ? "ناموجود" : `${formatMarketNumber(fmliAssessment.priceChangePct)}٪`}
-                {" · "}افزایش حجم: {fmliAssessment.volumeDelta === null ? "ناموجود" : formatMarketNumber(fmliAssessment.volumeDelta)}
+                تغییر قیمت نسبت به دریافت قبلی: {monitorAssessment.priceChangePct === null ? "ناموجود" : `${formatMarketNumber(monitorAssessment.priceChangePct)}٪`}
+                {" · "}تغییر حجم: {monitorAssessment.volumeDelta === null ? "ناموجود" : formatMarketNumber(monitorAssessment.volumeDelta)}
+                {" · "}تغییر ارزش: {monitorAssessment.turnoverDelta === null ? "ناموجود" : formatMarketNumber(monitorAssessment.turnoverDelta)}
               </Text>
-              {fmliAssessment.alerts.length ? fmliAssessment.alerts.map((alert, index) => (
+              {monitorAssessment.alerts.length ? monitorAssessment.alerts.map((alert, index) => (
                 <Text key={index} style={styles.warningText}>• {alert}</Text>
-              )) : <Text style={styles.detail}>در snapshotهای ذخیره‌شده هشدار آستانه‌ای تازه‌ای شناسایی نشده است.</Text>}
+              )) : <Text style={styles.detail}>در نمونه‌های ذخیره‌شده هشدار آستانه‌ای تازه‌ای شناسایی نشده است.</Text>}
               <Text style={styles.warningText}>
-                هر ۵ دقیقه فقط هنگام فعال‌بودن برنامه دریافت می‌شود. داده این منبع تفکیک حقیقی/حقوقی ندارد؛ ورود و خروج خالص پول حقیقی قابل محاسبه نیست. timestamp منبع نیز تأیید نشده است. این هشدارها سیگنال معامله نیستند.
+                دریافت هر ۵ دقیقه فقط هنگام فعال‌بودن برنامه انجام می‌شود. منبع فعلی تفکیک حقیقی/حقوقی ندارد و timestamp منبع تأیید نشده است. هشدارها سیگنال معامله نیستند.
               </Text>
-              <TouchableOpacity accessibilityRole="button" onPress={() => setFmliHistory([])} style={styles.secondaryButton}>
-                <Text style={styles.secondaryButtonText}>پاک‌کردن تاریخچه محلی فملی</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={copyMonitorReport} style={styles.button}>
+                <Text style={styles.buttonText}>کپی گزارش کامل پایش</Text>
+              </TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" onPress={() => setMonitorHistories((previous) => ({ ...previous, [monitorSymbolKey]: [] }))} style={styles.secondaryButton}>
+                <Text style={styles.secondaryButtonText}>پاک‌کردن تاریخچه {monitorSymbol}</Text>
               </TouchableOpacity>
             </View>
 
