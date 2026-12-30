@@ -1431,7 +1431,7 @@ export default function App() {
             pageCount: agahAnalysisPayload.totalPages,
             includedPages: agahAnalysisPayload.includedPages,
             evidenceTruncated: agahAnalysisPayload.truncated,
-            coverage: "user_guided_visible_pages_only",
+            coverage: { mode: "user_guided_visible_pages_only", completeAccountScan: false },
             completeAccountScan: false,
             portfolioAnalysis: agahPortfolioAnalysis,
             pages: agahAnalysisPayload.pages,
