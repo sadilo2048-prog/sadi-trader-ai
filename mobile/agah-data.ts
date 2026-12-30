@@ -10,7 +10,7 @@ export const MAX_AGAH_PAGES = 30;
 export const MAX_AGAH_TOTAL_TEXT = 60000;
 
 export type AgahScanSummary = {
-  status: "idle" | "running" | "completed" | "stopped" | "failed";
+  status: "idle" | "running" | "completed" | "limit_reached" | "stopped" | "failed";
   attemptedPages: number;
   capturedPages: number;
   failedPages: number;
