@@ -41,7 +41,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.8.0";
+const APP_VERSION = "0.8.2";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -1431,7 +1431,7 @@ export default function App() {
             pageCount: agahAnalysisPayload.totalPages,
             includedPages: agahAnalysisPayload.includedPages,
             evidenceTruncated: agahAnalysisPayload.truncated,
-            coverage: "user_guided_visible_pages_only",
+            coverage: { mode: "user_guided_visible_pages_only", completeAccountScan: false },
             completeAccountScan: false,
             portfolioAnalysis: agahPortfolioAnalysis,
             pages: agahAnalysisPayload.pages,
@@ -2679,6 +2679,8 @@ export default function App() {
             <UnifiedWatchlistIntelligence
               watchlist={watchlist}
               histories={monitorHistories}
+              agahPages={agahPageSnapshots}
+              instrumentIntelligence={instrumentIntelligence}
               onSnapshot={(nextSnapshot) => {
                 setMarketRows(nextSnapshot.rows);
                 setMarketSnapshotReceivedAt(new Date(nextSnapshot.receivedAt).toLocaleString("fa-IR"));

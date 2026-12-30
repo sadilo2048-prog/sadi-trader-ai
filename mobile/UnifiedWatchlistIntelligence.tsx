@@ -12,6 +12,9 @@ import * as Clipboard from "expo-clipboard";
 import { fetchMarketSnapshot, type MarketSnapshot } from "./market-data-pipeline";
 import { fetchCodalWatchlist, fetchTsetmcMarketOverview, type CodalWatchlistEvidence, type MarketOverviewSnapshot } from "./market-intelligence-sources";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
+import type { AgahPageSnapshot } from "./agah-data";
+import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
+import type { InstrumentIntelligence } from "./instrument-intelligence";
 import { buildOpportunityResearch } from "./opportunity-engine";
 import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
@@ -28,6 +31,8 @@ import {
   assessWatchlistSymbolQuality,
   buildUnifiedWatchlistEvidence,
   buildUnifiedWatchlistReport,
+  chunkUnifiedWatchlistItems,
+  getUnifiedOutputProfile,
 } from "./unified-watchlist";
 
 const SNAPSHOT_CACHE_KEY = "sadi.trader.ai.unified.snapshot.v1";
@@ -38,6 +43,8 @@ type Props = {
   watchlist: string[];
   histories: Record<string, SymbolObservation[]>;
   onSnapshot: (snapshot: MarketSnapshot) => void;
+  agahPages?: AgahPageSnapshot[];
+  instrumentIntelligence?: InstrumentIntelligence | null;
 };
 
 function withCachedSnapshot(cached: MarketSnapshot, networkError: string): MarketSnapshot {
@@ -53,10 +60,12 @@ function withCachedSnapshot(cached: MarketSnapshot, networkError: string): Marke
   };
 }
 
-export default function UnifiedWatchlistIntelligence({ watchlist, histories, onSnapshot }: Props) {
+export default function UnifiedWatchlistIntelligence({ watchlist, histories, onSnapshot, agahPages = [], instrumentIntelligence = null }: Props) {
   const watchlistRef = useRef(watchlist);
   const historiesRef = useRef(histories);
   const onSnapshotRef = useRef(onSnapshot);
+  const agahPagesRef = useRef(agahPages);
+  const instrumentIntelligenceRef = useRef(instrumentIntelligence);
   const runningRef = useRef(false);
   const pendingRunRef = useRef(false);
   const mountedRef = useRef(true);
@@ -77,9 +86,15 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   watchlistRef.current = watchlist;
   historiesRef.current = histories;
   onSnapshotRef.current = onSnapshot;
+  agahPagesRef.current = agahPages;
+  instrumentIntelligenceRef.current = instrumentIntelligence;
 
   const runAnalysis = useCallback(async () => {
     const symbols = watchlistRef.current;
+    const capturedAgahPages = agahPagesRef.current;
+    const capturedInstrumentIntelligence = instrumentIntelligenceRef.current;
+    const agahPortfolioAnalysis = analyzeAgahPortfolio(capturedAgahPages);
+    const agahPortfolioSummary = buildAgahPortfolioSummary(agahPortfolioAnalysis);
     if (runningRef.current) { pendingRunRef.current = true; return; }
     if (!symbols.length) {
       setAnalysisStatus("واچ‌لیست خالی است؛ ابتدا نماد اضافه کنید.");
@@ -125,48 +140,197 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         effectiveSnapshot.error ? [] : effectiveSnapshot.rows,
       );
       setItems(nextItems);
+      const outputProfile = getUnifiedOutputProfile(nextItems.length);
       const deterministicReport = [
         buildUnifiedWatchlistReport(effectiveSnapshot, nextItems),
         "",
         "TSETMC MarketOverall:",
         `وضعیت: ${nextMarketOverview.status} · شاخص کل: ${nextMarketOverview.indexLastValue ?? "ناموجود"} · تغییر: ${nextMarketOverview.indexChange ?? "ناموجود"} · شاخص هم‌وزن: ${nextMarketOverview.equalWeightIndexLastValue ?? "ناموجود"} · ارزش بازار: ${nextMarketOverview.marketValue ?? "ناموجود"} · تازگی: نامشخص`,
         "",
-        "Codal watchlist scan:",
-        ...nextCodalEvidence.map((item) => `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, 3).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${item.details[0] ? ` · جزئیات: ${item.details[0].reportTitle || item.details[0].letter.title} · ${item.details[0].tables.length} جدول · ${item.details[0].unitNote || "واحد نامشخص"}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}${item.error ? ` · ${item.error}` : ""}`),
+        "Codal watchlist scan · حالت: " + outputProfile,
+        ...nextCodalEvidence.map((item, index) => {
+          const noticeLimit = outputProfile === "full" ? 3 : 1;
+          const includeDetail = outputProfile === "full" || index < 3;
+          const detail = includeDetail ? item.details[0] : null;
+          return `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, noticeLimit).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${detail ? ` · جزئیات: ${detail.reportTitle || detail.letter.title} · ${detail.tables.length} جدول · ${detail.unitNote || "واحد نامشخص"}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}${item.error ? ` · ${item.error}` : ""}`;
+        }),
+        "",
+        "Agah portfolio · صفحات قابل مشاهده و ثبت‌شده: " + capturedAgahPages.length,
+        capturedAgahPages.length
+          ? agahPortfolioSummary
+          : "هنوز صفحه‌ای از آگاه ثبت نشده است؛ پوشش پرتفوی موجود نیست.",
+        "پوشش آگاه فقط از صفحات قابل مشاهده و ثبت‌شده است؛ اسکن کامل حساب محسوب نمی‌شود.",
+        "",
+        "TSETMC InsCode intelligence:",
+        capturedInstrumentIntelligence
+          ? `${capturedInstrumentIntelligence.requestedSymbol} · InsCode ${capturedInstrumentIntelligence.insCode} · هویت ${capturedInstrumentIntelligence.identityStatus} · وضعیت ${capturedInstrumentIntelligence.status} · اطلاعیه ${capturedInstrumentIntelligence.announcements.length} · پیام ناظر ${capturedInstrumentIntelligence.messages.length}`
+          : "پرونده اختصاصی InsCode هنوز ثبت نشده است.",
       ].join("\n");
-      const baseEvidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
-      const evidence: AssistantEvidence = {
-        ...baseEvidence,
-        sourceObservations: [
-          ...baseEvidence.sourceObservations,
-          { source: "TSETMC MarketOverall", receivedAt: nextMarketOverview.receivedAt, sourceTimestamp: nextMarketOverview.sourceTimestampCandidate, identityVerified: false, status: nextMarketOverview.status },
-          ...nextCodalEvidence.map((item) => ({ source: `Codal ${item.symbol}`, receivedAt: item.receivedAt, sourceTimestamp: null, identityVerified: false, status: `${item.status}: ${item.total} notices` })),
-        ],
-        marketFeatures: [
-          ...(baseEvidence.marketFeatures ?? []),
-          { marketOverview: nextMarketOverview },
-          { codalCoverage: { requested: symbols.length, scanned: nextCodalEvidence.filter((item) => item.status !== "skipped").length, skipped: nextCodalEvidence.filter((item) => item.status === "skipped").length }, codalBySymbol: nextCodalEvidence.map((item) => ({ symbol: item.symbol, status: item.status, total: item.total, notices: item.letters.slice(0, 2).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title.slice(0, 100), sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url })) })) },
-        ],
-        codalReports: nextCodalEvidence.map((item, index) => ({
-          symbol: item.symbol,
-          status: item.status,
-          totalNotices: item.total,
-          notices: item.letters.slice(0, 2).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title.slice(0, 100), sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml })),
-          latestReportDetails: index < 6 ? item.details.slice(0, 1).map((detail) => ({
-            tracingNo: detail.letter.tracingNo, reportTitle: detail.reportTitle, periodMonths: detail.periodMonths,
-            periodEnd: detail.periodEnd, audited: detail.audited, unitNote: detail.unitNote,
-            tables: detail.tables.slice(0, 2).map((table) => ({ title: table.title, rows: table.rows.slice(0, 4).map((row) => row.slice(0, 120)) })),
-            text: detail.text?.slice(0, 250) ?? null, truncated: detail.truncated, status: detail.status,
-          })) : [],
-          detailNotIncludedInOfflineContext: index >= 6 && item.details.length > 0,
-          detailError: item.detailError,
-        })),
-        limitations: [
-          ...baseEvidence.limitations,
-          `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
-          ...nextCodalEvidence.filter((item) => item.status !== "ok" || item.detailError).map((item) => `کدال ${item.symbol}: ${item.status}${item.error ? ` · ${item.error}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}`),
-          "برای همه نمادها دو اطلاعیه اخیر و برای شش نماد اول جزئیات محدود آخرین گزارش به payload مدل افزوده می‌شود تا از پرشدن context مدل ۴۰۹۶ توکنی جلوگیری شود؛ پیوست‌های مستقل و همه صفحات تاریخی هنوز پوشش کامل ندارند.",
-        ],
+      const buildBatchEvidence = (
+        batchItems: ReturnType<typeof buildOpportunityResearch>,
+        batchNumber: number,
+        batchCount: number,
+      ): AssistantEvidence => {
+        const batchBase = buildUnifiedWatchlistEvidence(effectiveSnapshot, batchItems, undefined, nextItems.length);
+        const batchSymbols = new Set(batchItems.map((item) => normalizeTickerSymbol(item.symbol)));
+        const batchCodalEvidence = nextCodalEvidence.filter((item) => batchSymbols.has(normalizeTickerSymbol(item.symbol)));
+        const batchInstrumentIntelligence = capturedInstrumentIntelligence && batchSymbols.has(normalizeTickerSymbol(capturedInstrumentIntelligence.requestedSymbol))
+          ? capturedInstrumentIntelligence
+          : null;
+        const noticeLimit = outputProfile === "full" ? 3 : 1;
+        const agahCaptureTimes = capturedAgahPages.map((page) => page.capturedAt).filter(Boolean).sort();
+        const latestAgahCapture = agahCaptureTimes.length ? agahCaptureTimes[agahCaptureTimes.length - 1] : null;
+        return {
+          ...batchBase,
+          sourceObservations: [
+            ...batchBase.sourceObservations,
+            {
+              source: "TSETMC MarketOverall",
+              receivedAt: nextMarketOverview.receivedAt,
+              sourceTimestamp: nextMarketOverview.sourceTimestampCandidate,
+              identityVerified: false,
+              status: nextMarketOverview.status,
+            },
+            ...batchCodalEvidence.map((item) => ({
+              source: "Codal " + item.symbol,
+              receivedAt: item.receivedAt,
+              sourceTimestamp: null,
+              identityVerified: false,
+              status: item.status + ": " + item.total + " notices",
+            })),
+            ...(capturedAgahPages.length ? [{
+              source: "Agah visible pages",
+              receivedAt: latestAgahCapture,
+              sourceTimestamp: null,
+              identityVerified: false,
+              status: "visible_pages_only_incomplete · " + capturedAgahPages.length + " pages",
+            }] : []),
+            ...(batchInstrumentIntelligence ? [{
+              source: "TSETMC InsCode instrument intelligence",
+              receivedAt: batchInstrumentIntelligence.receivedAt,
+              sourceTimestamp: batchInstrumentIntelligence.quoteEvidence?.quote.sourceTimestampCandidate ?? null,
+              identityVerified: batchInstrumentIntelligence.identityStatus === "matched",
+              status: batchInstrumentIntelligence.status + " · " + batchInstrumentIntelligence.identityStatus,
+            }] : []),
+          ],
+          marketFeatures: [
+            ...(batchBase.marketFeatures ?? []),
+            {
+              batch: { index: batchNumber, total: batchCount, size: batchItems.length, outputProfile },
+            },
+            {
+              marketOverview: {
+                status: nextMarketOverview.status,
+                receivedAt: nextMarketOverview.receivedAt,
+                sourceTimestampCandidate: nextMarketOverview.sourceTimestampCandidate,
+                freshness: nextMarketOverview.freshness,
+                indexLastValue: nextMarketOverview.indexLastValue,
+                indexChange: nextMarketOverview.indexChange,
+                equalWeightIndexLastValue: nextMarketOverview.equalWeightIndexLastValue,
+                marketValue: nextMarketOverview.marketValue,
+              },
+            },
+            {
+              codalCoverage: {
+                requested: batchItems.length,
+                scanned: batchCodalEvidence.filter((item) => item.status !== "skipped").length,
+                skipped: batchCodalEvidence.filter((item) => item.status === "skipped").length,
+              },
+              codalBySymbol: batchCodalEvidence.map((item) => ({
+                symbol: item.symbol,
+                status: item.status,
+                total: item.total,
+                notices: item.letters.slice(0, noticeLimit).map((letter) => ({
+                  tracingNo: letter.tracingNo,
+                  title: letter.title.slice(0, 100),
+                  sentAt: letter.sentAt,
+                  publishedAt: letter.publishedAt,
+                  letterCode: letter.letterCode,
+                  url: letter.url,
+                })),
+              })),
+            },
+            ...(capturedAgahPages.length ? [{
+              agahVisiblePageCollection: {
+                pageCount: capturedAgahPages.length,
+                coverage: { mode: "user_guided_visible_pages_only", completeAccountScan: false },
+                completeAccountScan: false,
+                portfolioAnalysis: agahPortfolioAnalysis,
+                pageTitles: capturedAgahPages.slice(0, 12).map((page) => page.title),
+              },
+            }] : []),
+            ...(batchInstrumentIntelligence ? [{
+              instrumentIntelligence: {
+                status: batchInstrumentIntelligence.status,
+                insCode: batchInstrumentIntelligence.insCode,
+                identityStatus: batchInstrumentIntelligence.identityStatus,
+                identity: batchInstrumentIntelligence.identity,
+                identityChecks: batchInstrumentIntelligence.identityChecks,
+                sourceStatus: batchInstrumentIntelligence.sourceStatus,
+                quoteEvidence: batchInstrumentIntelligence.quoteEvidence ? {
+                  quote: batchInstrumentIntelligence.quoteEvidence.quote,
+                  orderBook: batchInstrumentIntelligence.quoteEvidence.orderBook,
+                  history: batchInstrumentIntelligence.quoteEvidence.history.candles.slice(-15),
+                  clientType: batchInstrumentIntelligence.quoteEvidence.clientType,
+                } : null,
+                announcements: batchInstrumentIntelligence.announcements.slice(0, noticeLimit),
+                messages: batchInstrumentIntelligence.messages.slice(0, 5),
+                notes: batchInstrumentIntelligence.notes,
+                tradeSignalsAllowed: false,
+              },
+            }] : []),
+          ],
+          codalReports: batchCodalEvidence.map((item) => {
+            const globalIndex = nextCodalEvidence.findIndex((candidate) => candidate.symbol === item.symbol);
+            return {
+              symbol: item.symbol,
+              status: item.status,
+              totalNotices: item.total,
+              notices: item.letters.slice(0, noticeLimit).map((letter) => ({
+                tracingNo: letter.tracingNo,
+                title: letter.title.slice(0, 100),
+                sentAt: letter.sentAt,
+                publishedAt: letter.publishedAt,
+                letterCode: letter.letterCode,
+                url: letter.url,
+                hasAttachment: letter.hasAttachment,
+                hasHtml: letter.hasHtml,
+              })),
+              latestReportDetails: globalIndex < 6 ? item.details.slice(0, 1).map((detail) => ({
+                tracingNo: detail.letter.tracingNo,
+                reportTitle: detail.reportTitle,
+                periodMonths: detail.periodMonths,
+                periodEnd: detail.periodEnd,
+                audited: detail.audited,
+                unitNote: detail.unitNote,
+                tables: detail.tables.slice(0, 2).map((table) => ({
+                  title: table.title,
+                  rows: table.rows.slice(0, 4).map((row) => row.slice(0, 120)),
+                })),
+                text: detail.text?.slice(0, 250) ?? null,
+                truncated: detail.truncated,
+                status: detail.status,
+              })) : [],
+              detailNotIncludedInOfflineContext: globalIndex >= 6 && item.details.length > 0,
+              detailError: item.detailError,
+            };
+          }),
+          limitations: [
+            ...batchBase.limitations,
+            `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
+            ...batchCodalEvidence.filter((item) => item.status !== "ok" || item.detailError).map((item) =>
+              `کدال ${item.symbol}: ${item.status}${item.error ? " · " + item.error : ""}${item.detailError ? " · جزئیات: " + item.detailError : ""}`
+            ),
+            ...(capturedAgahPages.length ? [
+              `آگاه: فقط ${capturedAgahPages.length} صفحه قابل مشاهده ثبت شده؛ پوشش کامل حساب تأیید نشده است.`,
+              ...agahPortfolioAnalysis.warnings,
+            ] : ["صفحه‌ای از آگاه ثبت نشده؛ تحلیل پرتفوی شخصی‌سازی‌شده در این گروه موجود نیست."]),
+            ...(batchInstrumentIntelligence ? batchInstrumentIntelligence.notes : capturedInstrumentIntelligence
+              ? ["پرونده InsCode مربوط به نماد دیگری است و به این گروه اعمال نشد."]
+              : ["پرونده اختصاصی InsCode هنوز دریافت نشده است."]),
+            "استنتاج آفلاین به گروه‌های حداکثر سه نمادی تقسیم شده است؛ شکست یک گروه باعث ساخت پاسخ ساختگی یا توقف گروه‌های دیگر نمی‌شود.",
+          ],
+        };
       };
       setReportText(deterministicReport);
 
@@ -199,24 +363,50 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       if (mountedRef.current) setModelStatus(currentModelStatus);
 
       if (!mountedRef.current) return;
+      let aiBatchCount = 0;
+      let aiBatchFailures = 0;
       if (currentModelStatus.loaded) {
-        setAnalysisStatus("داده‌ها آماده‌اند؛ دستیار آفلاین در حال تفسیر همه نمادهای واچ‌لیست است...");
+        const aiBatches = chunkUnifiedWatchlistItems(nextItems);
+        aiBatchCount = aiBatches.length;
+        const answerParts: string[] = [];
+        const batchErrors: string[] = [];
         setOfflineAnswer("");
-        try {
-          const answer = await askOfflineAssistant(
-            "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. فیلدهای evidenceFreshness و researchAndReadiness در هر نماد، وضعیت قطعی کنترل کیفیت هستند؛ امتیاز اولویت پژوهشی را هرگز به معنی آمادگی بررسی یا معامله تفسیر نکن و مانع‌های آمادگی را دور نزن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
-            evidence,
-            (token) => {
-              if (mountedRef.current) setOfflineAnswer((previous) => previous + token);
-            },
-          );
-          if (mountedRef.current) setOfflineAnswer(answer);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
-          if (mountedRef.current) {
-            setAnalysisError(`خطای دستیار آفلاین: ${message}`);
-            setOfflineAnswer(`دستیار آفلاین در این نوبت نتوانست پاسخ معتبر تولید کند. علت فنی: ${message} گزارش محاسباتی و داده‌های آنلاین همچنان در دسترس‌اند؛ هیچ نتیجه زبانی ساختگی جایگزین نشده است.`);
+        for (let batchIndex = 0; batchIndex < aiBatches.length; batchIndex += 1) {
+          if (!mountedRef.current) break;
+          const batchNumber = batchIndex + 1;
+          const batchItems = aiBatches[batchIndex];
+          const evidence = buildBatchEvidence(batchItems, batchNumber, aiBatchCount);
+          const batchSymbols = batchItems.map((item) => item.symbol).join("، ");
+          setAnalysisStatus(`تحلیل آفلاین گروه ${batchNumber} از ${aiBatchCount}: ${batchSymbols}`);
+          let streamedText = "";
+          try {
+            const answer = await askOfflineAssistant(
+              `فقط این گروه از نمادها را بررسی کن: ${batchSymbols}. برای هر نماد کیفیت و تازگی داده، تطبیق هویت، اولویت پژوهشی، آمادگی بررسی، دلایل موافق و مخالف، شواهد کدال و InsCode در صورت وجود و اثر اطلاعات پرتفوی آگاه را خلاصه کن. فیلدهای evidenceFreshness و researchAndReadiness گیت قطعی‌اند؛ هیچ مانع آمادگی را دور نزن. محدودیت‌های مشترک را یک‌بار بگو. امتیاز اولویت پژوهشی را احتمال سود یا سیگنال خرید/فروش تلقی نکن. داده ناموجود را حدس نزن. اگر داده آگاه موجود نیست، صریحاً اعلام کن. هیچ سفارش خودکاری پیشنهاد یا اجرا نکن.`,
+              evidence,
+              (token) => { streamedText += token; },
+            );
+            const finalText = answer.trim() || streamedText.trim();
+            if (!finalText) {
+              aiBatchFailures += 1;
+              const diagnostics = getOfflineInferenceDiagnostics();
+              batchErrors.push(`گروه ${batchNumber} (${batchSymbols}) پاسخ متنی تولید نکرد؛ وضعیت استنتاج: ${diagnostics.status}.`);
+            } else {
+              answerParts.push(`گروه ${batchNumber}/${aiBatchCount} · ${batchSymbols}\n${finalText}`);
+            }
+          } catch (error) {
+            aiBatchFailures += 1;
+            const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
+            batchErrors.push(`گروه ${batchNumber} (${batchSymbols}) ناموفق بود: ${message}`);
           }
+          if (mountedRef.current) {
+            setOfflineAnswer([...answerParts, ...batchErrors].join("\n\n"));
+          }
+        }
+        if (mountedRef.current) {
+          setOfflineAnswer([...answerParts, ...batchErrors].join("\n\n") || "هیچ گروهی پاسخ متنی تولید نکرد.");
+          setAnalysisError(aiBatchFailures
+            ? `${aiBatchFailures} گروه از ${aiBatchCount} گروه پاسخ معتبر تولید نکردند؛ گزارش محاسباتی همه نمادها حفظ شده است.`
+            : "");
         }
       } else {
         if (mountedRef.current) {
@@ -229,7 +419,9 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         setAnalysisStatus(
           effectiveSnapshot.status === "unavailable"
             ? "تحلیل از داده ذخیره‌شده یا وضعیت نبود داده تکمیل شد."
-            : "تحلیل مشترک واچ‌لیست تکمیل شد.",
+            : aiBatchFailures > 0
+              ? `تحلیل محاسباتی تکمیل شد؛ تفسیر آفلاین ${aiBatchCount - aiBatchFailures} از ${aiBatchCount} گروه موفق بود.`
+              : "تحلیل مشترک واچ‌لیست تکمیل شد.",
         );
         setReportText(deterministicReport);
       }
@@ -259,6 +451,10 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   }, []);
 
   const watchlistKey = watchlist.map(normalizeTickerSymbol).join("|");
+  const agahContextKey = agahPages.map((page) => page.url + ":" + page.capturedAt).join("|");
+  const instrumentContextKey = instrumentIntelligence
+    ? instrumentIntelligence.insCode + ":" + instrumentIntelligence.receivedAt + ":" + instrumentIntelligence.status
+    : "";
   useEffect(() => {
     if (!watchlistKey) {
       setAnalysisStatus("واچ‌لیست خالی است؛ ابتدا نماد اضافه کنید.");
@@ -275,7 +471,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       clearInterval(timer);
       subscription.remove();
     };
-  }, [runAnalysis, watchlistKey]);
+  }, [runAnalysis, watchlistKey, agahContextKey, instrumentContextKey]);
 
   const activateModel = async () => {
     if (modelBusy) return;
