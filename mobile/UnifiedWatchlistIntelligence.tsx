@@ -165,7 +165,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         capturedInstrumentIntelligence
           ? `${capturedInstrumentIntelligence.requestedSymbol} · InsCode ${capturedInstrumentIntelligence.insCode} · هویت ${capturedInstrumentIntelligence.identityStatus} · وضعیت ${capturedInstrumentIntelligence.status} · اطلاعیه ${capturedInstrumentIntelligence.announcements.length} · پیام ناظر ${capturedInstrumentIntelligence.messages.length}`
           : "پرونده اختصاصی InsCode هنوز ثبت نشده است.",
-      ].join("\\n");
+      ].join("\n");
       const buildBatchEvidence = (
         batchItems: ReturnType<typeof buildOpportunityResearch>,
         batchNumber: number,
@@ -385,7 +385,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               const diagnostics = getOfflineInferenceDiagnostics();
               batchErrors.push(`گروه ${batchNumber} (${batchSymbols}) پاسخ متنی تولید نکرد؛ وضعیت استنتاج: ${diagnostics.status}.`);
             } else {
-              answerParts.push(`گروه ${batchNumber}/${aiBatchCount} · ${batchSymbols}\\n${finalText}`);
+              answerParts.push(`گروه ${batchNumber}/${aiBatchCount} · ${batchSymbols}\n${finalText}`);
             }
           } catch (error) {
             aiBatchFailures += 1;
@@ -393,11 +393,11 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
             batchErrors.push(`گروه ${batchNumber} (${batchSymbols}) ناموفق بود: ${message}`);
           }
           if (mountedRef.current) {
-            setOfflineAnswer([...answerParts, ...batchErrors].join("\\n\\n"));
+            setOfflineAnswer([...answerParts, ...batchErrors].join("\n\n"));
           }
         }
         if (mountedRef.current) {
-          setOfflineAnswer([...answerParts, ...batchErrors].join("\\n\\n") || "هیچ گروهی پاسخ متنی تولید نکرد.");
+          setOfflineAnswer([...answerParts, ...batchErrors].join("\n\n") || "هیچ گروهی پاسخ متنی تولید نکرد.");
           setAnalysisError(aiBatchFailures
             ? `${aiBatchFailures} گروه از ${aiBatchCount} گروه پاسخ معتبر تولید نکردند؛ گزارش محاسباتی همه نمادها حفظ شده است.`
             : "");
