@@ -44,22 +44,28 @@ export async function collectIntegratedMarketIntelligence(
 ): Promise<IntegratedMarketIntelligence> {
   const now = dependencies.now ?? (() => new Date());
   const startedAt = now().toISOString();
-  const uniqueSymbols = [...new Set(watchlist.map((item) => item.trim()).filter(Boolean)
-    .map((item) => ({ original: item, key: normalizeTickerSymbol(item) }))
-    .filter((item) => item.key)
-    .map((item) => item.original))].slice(0, Math.max(1, Math.min(8, Math.trunc(maxSymbols) || 8)));
+  const seenSymbols = new Set<string>();
+  const uniqueSymbols: string[] = [];
+  for (const rawSymbol of watchlist) {
+    const symbol = rawSymbol.trim();
+    const key = normalizeTickerSymbol(symbol);
+    if (!symbol || !key || seenSymbols.has(key)) continue;
+    seenSymbols.add(key);
+    uniqueSymbols.push(symbol);
+  }
+  const expectedUniqueCount = uniqueSymbols.length;
+  const selectedSymbols = uniqueSymbols.slice(0, Math.max(1, Math.min(8, Math.trunc(maxSymbols) || 8)));
 
   let marketSnapshot: MarketSnapshot;
   try {
     marketSnapshot = await dependencies.fetchMarket();
   } catch (error) {
     const message = error instanceof Error ? error.message : "دریافت snapshot بازار ناموفق بود.";
-    const finishedAt = now().toISOString();
     throw new Error(message || "دریافت snapshot بازار ناموفق بود.");
   }
 
   const rowsBySymbol = new Map<string, MarketWatchNormalizedRow[]>();
-  for (const row of marketRows.length ? marketRows : marketSnapshot.rows) {
+  for (const row of marketSnapshot.rows.length ? marketSnapshot.rows : marketRows) {
     const key = normalizeTickerSymbol(row.symbol);
     if (!key) continue;
     const group = rowsBySymbol.get(key) ?? [];
@@ -68,8 +74,8 @@ export async function collectIntegratedMarketIntelligence(
   }
 
   const symbols: IntegratedSymbolEvidence[] = [];
-  for (let index = 0; index < uniqueSymbols.length; index += 1) {
-    const symbol = uniqueSymbols[index];
+  for (let index = 0; index < selectedSymbols.length; index += 1) {
+    const symbol = selectedSymbols[index];
     const matches = rowsBySymbol.get(normalizeTickerSymbol(symbol)) ?? [];
     const instrumentCode = matches.length === 1 && matches[0].instrumentCode
       ? String(matches[0].instrumentCode).trim()
@@ -113,7 +119,7 @@ export async function collectIntegratedMarketIntelligence(
     }
 
     symbols.push(entry);
-    dependencies.onProgress?.(index + 1, uniqueSymbols.length, symbol);
+    dependencies.onProgress?.(index + 1, selectedSymbols.length, symbol);
   }
 
   const sourceSuccesses = symbols.reduce((sum, item) =>
@@ -125,7 +131,7 @@ export async function collectIntegratedMarketIntelligence(
       : "partial";
   const summary = [
     `Snapshot بازار: ${marketSnapshot.status} · ${marketSnapshot.recordCount} ردیف · دریافت ${marketSnapshot.receivedAt}`,
-    `نمادهای واچ‌لیست بررسی‌شده: ${symbols.length} از ${uniqueSymbols.length}`,
+    `نمادهای واچ‌لیست بررسی‌شده: ${symbols.length} از ${expectedUniqueCount}`,
     `TSETMC آماده: ${symbols.filter((item) => item.tsetmc?.status === "ready").length}`,
     `جستجوی کدال موفق: ${symbols.filter((item) => item.codalSearch?.status === "ok").length}`,
     `متن اطلاعیه ساختاریافته: ${symbols.filter((item) => item.latestCodalDetail?.status === "ok").length}`,
@@ -139,6 +145,6 @@ export async function collectIntegratedMarketIntelligence(
     marketSnapshot,
     symbols,
     summary,
-    completeWatchlist: symbols.length === watchlist.filter((item) => item.trim()).length,
+    completeWatchlist: symbols.length === expectedUniqueCount,
   };
 }
