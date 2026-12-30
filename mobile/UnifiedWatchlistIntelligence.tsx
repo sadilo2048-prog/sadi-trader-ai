@@ -220,8 +220,8 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               source: "Agah order book " + item.symbol,
               receivedAt: item.capturedAt,
               sourceTimestamp: null,
-              identityVerified: Boolean(item.instrumentId),
-              status: "visible_depth_capture_only · " + item.levels.length + " levels · side heuristic",
+              identityVerified: false,
+              status: "visible_depth_capture_only · instrument id not cross-validated · " + item.levels.length + " levels · side heuristic",
             })),
             ...(batchInstrumentIntelligence ? [{
               source: "TSETMC InsCode instrument intelligence",
