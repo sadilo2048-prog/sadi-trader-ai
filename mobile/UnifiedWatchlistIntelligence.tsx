@@ -175,11 +175,8 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         const batchSymbols = new Set(batchItems.map((item) => normalizeTickerSymbol(item.symbol)));
         const batchCodalEvidence = nextCodalEvidence.filter((item) => batchSymbols.has(normalizeTickerSymbol(item.symbol)));
         const noticeLimit = outputProfile === "full" ? 3 : 1;
-        const latestAgahCapture = capturedAgahPages
-          .map((page) => page.capturedAt)
-          .filter(Boolean)
-          .sort()
-          .at(-1) ?? null;
+        const agahCaptureTimes = capturedAgahPages.map((page) => page.capturedAt).filter(Boolean).sort();
+        const latestAgahCapture = agahCaptureTimes.length ? agahCaptureTimes[agahCaptureTimes.length - 1] : null;
         return {
           ...batchBase,
           sourceObservations: [
@@ -447,6 +444,10 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   }, []);
 
   const watchlistKey = watchlist.map(normalizeTickerSymbol).join("|");
+  const agahContextKey = agahPages.map((page) => page.url + ":" + page.capturedAt).join("|");
+  const instrumentContextKey = instrumentIntelligence
+    ? instrumentIntelligence.insCode + ":" + instrumentIntelligence.receivedAt + ":" + instrumentIntelligence.status
+    : "";
   useEffect(() => {
     if (!watchlistKey) {
       setAnalysisStatus("واچ‌لیست خالی است؛ ابتدا نماد اضافه کنید.");
@@ -463,7 +464,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       clearInterval(timer);
       subscription.remove();
     };
-  }, [runAnalysis, watchlistKey]);
+  }, [runAnalysis, watchlistKey, agahContextKey, instrumentContextKey]);
 
   const activateModel = async () => {
     if (modelBusy) return;
