@@ -19,6 +19,12 @@ const completeEvidence = {
 
 const defaultItem = buildOpportunityResearch([{ symbol: "فملی", row: null }], universe)[0];
 assert(defaultItem.researchPriorityScore !== null, "relative research priority must remain available");
+const totalResearchWeight = defaultItem.components.reduce((sum, item) => sum + item.weight, 0);
+const liquidityAndActivityWeight = defaultItem.components
+  .filter((item) => item.key === "liquidity" || item.key === "relative_activity")
+  .reduce((sum, item) => sum + item.weight, 0);
+assert(Math.abs(totalResearchWeight - 1) < 0.0001, "research weights must total 100 percent");
+assert(liquidityAndActivityWeight <= 0.30, "liquidity and activity must not dominate half of the opportunity score");
 assert(defaultItem.tradeAssessment.status === "blocked", "research priority must never become an order permission");
 assert(defaultItem.tradeAssessment.readiness.state === "blocked_by_freshness",
   "unverified source timestamps must block readiness even when the research score is high");
