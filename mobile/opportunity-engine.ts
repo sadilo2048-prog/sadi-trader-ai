@@ -50,12 +50,12 @@ export type OpportunityResearchItem = {
 };
 
 const COMPONENTS: Array<{ key: ResearchComponent["key"]; label: string; weight: number }> = [
-  { key: "liquidity", label: "نقدشوندگی نسبی", weight: 0.30 },
-  { key: "relative_activity", label: "فعالیت نسبی", weight: 0.20 },
+  { key: "liquidity", label: "نقدشوندگی نسبی", weight: 0.20 },
+  { key: "relative_activity", label: "فعالیت نسبی", weight: 0.10 },
   { key: "daily_momentum", label: "مومنتوم روزانه", weight: 0.20 },
-  { key: "recent_trend", label: "روند نمونه‌های پایش", weight: 0.15 },
-  { key: "range_risk", label: "ریسک دامنه روز", weight: 0.10 },
-  { key: "data_coverage", label: "پوشش داده", weight: 0.05 },
+  { key: "recent_trend", label: "روند نمونه‌های پایش", weight: 0.20 },
+  { key: "range_risk", label: "ریسک دامنه روز", weight: 0.15 },
+  { key: "data_coverage", label: "پوشش داده پایه", weight: 0.15 },
 ];
 
 function notEvaluableReadiness(): ReadinessAssessment {
