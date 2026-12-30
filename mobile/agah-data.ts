@@ -94,7 +94,7 @@ export function buildAgahShortReport(pages: AgahPageSnapshot[], scan?: AgahScanS
     scan ? `پیمایش: ${scan.status} | تلاش: ${scan.attemptedPages} | ثبت موفق: ${scan.capturedPages} | خطا: ${scan.failedPages} | لینک پیدا‌شده: ${scan.discoveredLinks} | لینک صف: ${scan.queuedLinks} | کنارگذاشته‌شده: ${scan.skippedLinks}` : "جزئیات پیمایش در این گزارش موجود نیست.",
     scan?.startedAt ? `شروع پیمایش: ${scan.startedAt}` : "",
     scan?.finishedAt ? `پایان پیمایش: ${scan.finishedAt}` : "",
-    "وضعیت پوشش: اسکن کامل حساب انجام نشده؛ پیوندهای داخلی قابل مشاهده بررسی می‌شوند و صفحات پویا، محدودشده، فاقد پیوند یا خارج از سقف پیمایش ممکن است جا بمانند.",
+    "وضعیت پوشش: اسکن خودکار کل حساب انجام نشده؛ پیوندهای داخلی قابل مشاهده بررسی می‌شوند و صفحات پویا، محدودشده، فاقد پیوند یا خارج از سقف پیمایش ممکن است جا بمانند.",
     ...pages.slice(-8).map((page, index) =>
       `${index + 1}. ${page.title || "صفحه بدون عنوان"} | ${page.tables.length} جدول | ${page.text.length} نویسه | ${new Date(page.capturedAt).toLocaleString("fa-IR")}`,
     ),
