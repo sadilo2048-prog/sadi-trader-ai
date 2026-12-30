@@ -25,6 +25,7 @@ import {
 import {
   buildUnifiedWatchlistEvidence,
   buildUnifiedWatchlistReport,
+  UNIFIED_AI_BATCH_SIZE,
 } from "./unified-watchlist";
 
 const SNAPSHOT_CACHE_KEY = "sadi.trader.ai.unified.snapshot.v1";
@@ -116,7 +117,6 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       );
       setItems(nextItems);
       const deterministicReport = buildUnifiedWatchlistReport(effectiveSnapshot, nextItems);
-      const evidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
       setReportText(deterministicReport);
 
       setAnalysisStatus(
@@ -149,23 +149,45 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
 
       if (!mountedRef.current) return;
       if (currentModelStatus.loaded) {
-        setAnalysisStatus("داده‌ها آماده‌اند؛ دستیار آفلاین در حال تفسیر همه نمادهای واچ‌لیست است...");
+        const batchCount = Math.ceil(nextItems.length / UNIFIED_AI_BATCH_SIZE);
+        const answerParts: string[] = [];
+        const batchErrors: string[] = [];
         setOfflineAnswer("");
-        try {
-          const answer = await askOfflineAssistant(
-            "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
-            evidence,
-            (token) => {
-              if (mountedRef.current) setOfflineAnswer((previous) => previous + token);
-            },
+        for (let offset = 0; offset < nextItems.length; offset += UNIFIED_AI_BATCH_SIZE) {
+          const batchItems = nextItems.slice(offset, offset + UNIFIED_AI_BATCH_SIZE);
+          const batchNumber = Math.floor(offset / UNIFIED_AI_BATCH_SIZE) + 1;
+          const batchSymbols = batchItems.map((item) => item.symbol);
+          const batchEvidence = buildUnifiedWatchlistEvidence(
+            effectiveSnapshot,
+            batchItems,
+            new Date().toISOString(),
+            nextItems.length,
           );
-          if (mountedRef.current) setOfflineAnswer(answer);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
-          if (mountedRef.current) {
-            setAnalysisError(`خطای دستیار آفلاین: ${message}`);
-            setOfflineAnswer(`دستیار آفلاین در این نوبت نتوانست پاسخ معتبر تولید کند. علت فنی: ${message} گزارش محاسباتی و داده‌های آنلاین همچنان در دسترس‌اند؛ هیچ نتیجه زبانی ساختگی جایگزین نشده است.`);
+          const batchHeader = "بخش " + batchNumber + " از " + batchCount + " · " + batchSymbols.join("، ");
+          setAnalysisStatus("تحلیل مرحله‌ای دستیار آفلاین: " + batchNumber + " از " + batchCount + " گروه...");
+          let streamedBatch = "";
+          try {
+            const answer = await askOfflineAssistant(
+              "فقط نمادهای این گروه را بر اساس شواهد داده‌شده تحلیل کن: " + batchSymbols.join("، ") +
+              ". برای هر نماد دقیقاً یک بند کوتاه شامل اولویت/رتبه، کیفیت و تازگی داده، مهم‌ترین دلیل و مهم‌ترین کمبود بنویس؛ حداکثر ۴۵ واژه فارسی برای هر نماد. در پایان فقط یک جمله مقایسه‌ای بیاور. هشدارهای مشترک را برای تک‌تک نمادها تکرار نکن. امتیاز اولویت احتمال سود نیست. داده ناموجود را حدس نزن و خرید/فروش قطعی پیشنهاد نکن.",
+              batchEvidence,
+              (token) => {
+                streamedBatch += token;
+                if (mountedRef.current) {
+                  setOfflineAnswer([...answerParts, batchHeader + "\n" + streamedBatch].join("\n\n"));
+                }
+              },
+            );
+            answerParts.push(batchHeader + "\n" + answer);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
+            batchErrors.push(batchHeader + ": " + message);
+            answerParts.push(batchHeader + "\nتحلیل زبانی این گروه تکمیل نشد؛ گزارش محاسباتی نمادها همچنان در دسترس است.");
           }
+          if (mountedRef.current) setOfflineAnswer(answerParts.join("\n\n"));
+        }
+        if (batchErrors.length && mountedRef.current) {
+          setAnalysisError("بخشی از تحلیل آفلاین ناموفق بود:\n" + batchErrors.join("\n"));
         }
       } else {
         if (mountedRef.current) {
