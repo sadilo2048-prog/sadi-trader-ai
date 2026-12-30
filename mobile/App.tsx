@@ -1146,33 +1146,39 @@ export default function App() {
   const [agahPageSnapshots, setAgahPageSnapshots] = useState<AgahPageSnapshot[]>([]);
   const [orderFlowSnapshots, setOrderFlowSnapshots] = useState<OrderFlowSnapshot[]>([]);
   const [orderFlowLoaded, setOrderFlowLoaded] = useState(false);
+  const [orderFlowStorageSafe, setOrderFlowStorageSafe] = useState(false);
   const ORDER_FLOW_STORAGE_KEY = "sadi.trader.ai.order-flow.snapshots.v1";
   const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
   useEffect(() => {
     let active = true;
     void AsyncStorage.getItem(ORDER_FLOW_STORAGE_KEY).then((raw) => {
-      if (!active || !raw) return;
-      try {
-        const saved = JSON.parse(raw) as OrderFlowSnapshot[];
-        if (Array.isArray(saved)) {
-          setOrderFlowSnapshots((current) => {
-            let merged = [...saved];
-            for (const item of current) merged = appendOrderFlowSnapshot(merged, item);
-            return merged;
-          });
+      if (!active) return;
+      if (raw) {
+        try {
+          const saved = JSON.parse(raw) as OrderFlowSnapshot[];
+          if (Array.isArray(saved)) {
+            setOrderFlowSnapshots((current) => {
+              let merged = [...saved];
+              for (const item of current) merged = appendOrderFlowSnapshot(merged, item);
+              return merged;
+            });
+          }
+        } catch {
+          // Invalid persisted order-flow history is ignored; do not overwrite it automatically.
         }
-      } catch {
-        // Invalid persisted order-flow history is ignored.
       }
-    }).catch(() => undefined).finally(() => {
+      setOrderFlowStorageSafe(true);
+    }).catch(() => {
+      if (active) setOrderFlowStorageSafe(false);
+    }).finally(() => {
       if (active) setOrderFlowLoaded(true);
     });
     return () => { active = false; };
   }, []);
   useEffect(() => {
-    if (!orderFlowLoaded) return;
+    if (!orderFlowLoaded || !orderFlowStorageSafe) return;
     void AsyncStorage.setItem(ORDER_FLOW_STORAGE_KEY, JSON.stringify(orderFlowSnapshots)).catch(() => undefined);
-  }, [orderFlowLoaded, orderFlowSnapshots]);
+  }, [orderFlowLoaded, orderFlowStorageSafe, orderFlowSnapshots]);
   const handleAgahSnapshotCaptured = useCallback((page: AgahPageSnapshot) => {
     const parsed = parseAgahOrderFlowSnapshot(page);
     if (parsed) setOrderFlowSnapshots((current) => appendOrderFlowSnapshot(current, parsed));
