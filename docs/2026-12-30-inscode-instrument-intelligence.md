@@ -31,3 +31,17 @@
 
 ## محدودیت باقی‌مانده
 قرارداد فیلدهای پاسخ TSETMC در این پیاده‌سازی بر اساس نمونه‌های ساختاری موجود و wrapperهای شناخته‌شده است؛ آزمون شبکه واقعی و تأیید payload روی گوشی لازم است. CI به‌تنهایی جای آزمون واقعی دستگاه و دسترسی منطقه‌ای به TSETMC/Codal را نمی‌گیرد.
+
+
+## نتیجه اعتبارسنجی CI — 2026-12-30
+
+آخرین commit این پیاده‌سازی: `4d9a1c729a682981bd6ab893224ba307bc8bff96`.
+
+- Backend tests: موفق — run [52693827197](https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52693827197).
+- Mobile `npx tsc --noEmit`: موفق — همان run.
+- تست‌های موجود بازار، داده، رادار و دستیار: موفق — همان run.
+- تست مستقل InsCode، هویت و تجمیع: موفق — run [52693827118](https://github.com/sadilo2048-prog/sadi-trader-ai/actions/runs/52693827118).
+- Build identity: موفق — run 52693827197.
+- PR آزمایشی Draft شماره [#18](https://github.com/sadilo2048-prog/sadi-trader-ai/pull/18)، ادغام‌نشده است.
+- شاخه پشتیبان `backup/pre-instrument-resolver-2026-12-30` از SHA مبنا ساخته شده است.
+- APK و آزمون شبکه واقعی روی Android هنوز انجام نشده‌اند؛ تا آن مرحله، صحت دسترسی endpointها و فیلدهای زنده روی دستگاه تأییدشده محسوب نمی‌شود.
