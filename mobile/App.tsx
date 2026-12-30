@@ -2712,6 +2712,7 @@ export default function App() {
                   </View>
                 ) : (
                   <>
+                    {symbolsLoadError ? <Text style={styles.error}>{symbolsLoadError}</Text> : null}
                     <Text style={styles.detail}>{marketRows.length} ردیف از دیده‌بان TSETMC · تازگی همه نمادها نامشخص</Text>
                     <View style={styles.card}>
                       <Text style={styles.cardTitle}>رادار توجه بازار</Text>
