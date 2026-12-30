@@ -64,7 +64,7 @@ export default function InstrumentIntelligencePanel({
           <Text style={{ color: "#e5c76c", textAlign: "right", fontWeight: "700" }}>{statusLabel} · هویت: {identityLabel}</Text>
           <Text style={{ color: "#eee7d5", textAlign: "right" }}>{evidence.identity.companyName || "نام شرکت ناموجود"} · {evidence.identity.symbol || symbol}</Text>
           <Text style={{ color: "#c9c2ad", textAlign: "right", fontSize: 12 }}>ISIN ابزار: {evidence.identity.instrumentId || "ناموجود"} · ISIN شرکت: {evidence.identity.companyIsin || "ناموجود"}</Text>
-          <Text style={{ color: "#c9c2ad", textAlign: "right", fontSize: 12 }}>صنعت: {evidence.identity.sector || "نامشخص"} · EPS: {evidence.identity.eps?.toLocaleString("fa-IR") ?? "—"} · P/E: {evidence.identity.pe?.toLocaleString("fa-IR") ?? "—"}</Text>
+          <Text style={{ color: "#c9c2ad", textAlign: "right", fontSize: 12 }}>صنعت: {evidence.identity.sector || "نامشخص"} · EPS برآوردی: {evidence.identity.eps?.toLocaleString("fa-IR") ?? "—"} · P/E نماد: {evidence.identity.pe?.toLocaleString("fa-IR") ?? "—"} · P/E صنعت: {evidence.identity.sectorPe?.toLocaleString("fa-IR") ?? "—"}</Text>
           <Text style={{ color: "#c9c2ad", textAlign: "right", fontSize: 12 }}>اطلاعیه‌های وابسته به InsCode: {evidence.announcements.length} · پیام‌های ناظر: {evidence.messages.length}</Text>
           {evidence.announcements.slice(0, 5).map((item, index) => (
             <TouchableOpacity key={item.tracingNo ?? index} disabled={!item.url} onPress={() => { if (item.url) void Linking.openURL(item.url); }} style={{ paddingVertical: 7, borderTopWidth: 1, borderTopColor: "#302d26" }}>
