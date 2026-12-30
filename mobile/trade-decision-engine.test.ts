@@ -23,7 +23,10 @@ function candles(intervalMs = 60_000): Candle[] {
   });
 }
 function fixture(): TradeDecisionInput {
-  const oneMinute = candles(60_000);\n  const fiveMinute = candles(5 * 60_000);\n  const fifteenMinute = candles(15 * 60_000);\n  const rows = oneMinute;
+  const oneMinute = candles(60_000);
+  const fiveMinute = candles(5 * 60_000);
+  const fifteenMinute = candles(15 * 60_000);
+  const rows = oneMinute;
   const current = rows[rows.length - 1].close;
   return {
     analysis: {
