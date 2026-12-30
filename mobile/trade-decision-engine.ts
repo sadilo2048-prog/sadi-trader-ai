@@ -7,6 +7,8 @@ export type TradeDecisionInput = {
   analysis: TradeAnalysisInput;
   evidence: {
     instrumentId: string | null;
+    /** Explicit bridge from the internal instrument ID to the quote ISIN. */
+    instrumentIsin: string | null;
     identityVerified: boolean;
     /** Source adapters must explicitly attest these canonical provider families. */
     verifiedQuoteSources: string[];
@@ -129,6 +131,9 @@ export function decideTrade(input: TradeDecisionInput): TradeDecision {
   if (!Number.isFinite(analysis.nowMs)) blockers.push("زمان مرجع تحلیل نامعتبر است.");
   if (!evidence.identityVerified || !evidence.instrumentId) blockers.push("هویت یکتای ابزار تأیید نشده است.");
   if (!analysis.isin) blockers.push("ISIN ابزار در داده تحلیل موجود نیست.");
+  if (!evidence.instrumentIsin || !analysis.isin || evidence.instrumentIsin !== analysis.isin) {
+    blockers.push("پیوند ISIN قیمت با شناسه داخلی ابزار تأیید نشده یا متعارض است.");
+  }
   if (sourceIds.size < 2 || quoteFresh.length < 2) blockers.push("حداقل دو منبع مستقلِ تأییدشده (TSETMC و TSE) با قیمت، ISIN و timestamp تازه لازم است.");
   if (freshQuoteTimes.length >= 2 && Math.max(...freshQuoteTimes) - Math.min(...freshQuoteTimes) > 60_000) {
     blockers.push("زمان دو منبع قیمت بیش از ۶۰ ثانیه اختلاف دارد.");
