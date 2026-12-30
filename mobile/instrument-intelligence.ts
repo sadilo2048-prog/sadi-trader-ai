@@ -30,6 +30,7 @@ export type InstrumentIntelligence = {
     board: string | null;
     eps: number | null;
     pe: number | null;
+    sectorPe: number | null;
     baseVolume: number | null;
   };
   identityChecks: {
@@ -87,7 +88,8 @@ function nestedRows(payload: unknown, keys: string[]): Record<string, unknown>[]
   return null;
 }
 function getInsCode(row: Record<string, unknown> | null): string | null {
-  return row ? text(row.insCode ?? row.inscode ?? row.InsCode ?? row.instrumentCode) : null;
+  const code = row ? text(row.insCode ?? row.inscode ?? row.InsCode ?? row.instrumentCode) : null;
+  return code === "0" ? null : code;
 }
 function safeCodalUrl(value: unknown): string | null {
   const url = text(value);
@@ -166,8 +168,9 @@ export async function fetchInstrumentIntelligence(
   const instrumentId = infoInstrumentId ?? identityInstrumentId ?? quoteInstrumentId;
   const expectedInstrumentId = text(options.expectedInstrumentId);
   const echoedCodes = [infoInsCode, identityInsCode].filter((item): item is string => Boolean(item));
-  const codeMismatch = echoedCodes.some((item) => item !== insCode) ||
-    (quoteEvidence?.quote.identityStatus === "mismatch");
+  const quoteReturnedCode = quoteEvidence?.quote.returnedInsCode;
+  const quoteCodeMismatch = Boolean(quoteReturnedCode && quoteReturnedCode !== "0" && quoteReturnedCode !== insCode);
+  const codeMismatch = echoedCodes.some((item) => item !== insCode) || quoteCodeMismatch;
   const isinMismatch = Boolean(expectedInstrumentId && infoInstrumentId && expectedInstrumentId !== infoInstrumentId);
   const quoteIsinMismatch = Boolean(expectedInstrumentId && quoteInstrumentId && expectedInstrumentId !== quoteInstrumentId);
   const identityStatus: InstrumentIdentityStatus = codeMismatch || isinMismatch || quoteIsinMismatch
@@ -177,6 +180,7 @@ export async function fetchInstrumentIntelligence(
       : "not_echoed";
   const sector = isRecord(info?.sector) ? info?.sector as Record<string, unknown> : {};
   const subSector = isRecord(info?.subSector) ? info?.subSector as Record<string, unknown> : {};
+  const epsInfo = isRecord(info?.eps) ? info.eps : {};
   const identityData = {
     symbol: text(info?.lVal18AFC ?? identity?.lVal18AFC ?? info?.symbol),
     companyName: text(info?.lVal30 ?? identity?.lVal30 ?? info?.companyName),
@@ -185,9 +189,10 @@ export async function fetchInstrumentIntelligence(
     sector: text(sector.lSecVal ?? sector.lSecVal18 ?? sector.name ?? info?.sectorName),
     subSector: text(subSector.lSecVal ?? subSector.name ?? info?.subSectorName),
     market: text(info?.flowTitle ?? info?.marketTitle ?? info?.market),
-    board: text(info?.marketTypeTitle ?? info?.boardTitle ?? info?.board),
-    eps: numeric(info?.eps ?? info?.EPS),
+    board: text(info?.cgrValCotTitle ?? info?.marketTypeTitle ?? info?.boardTitle ?? info?.board),
+    eps: numeric(epsInfo.estimatedEPS ?? epsInfo.epsValue ?? info?.estimatedEPS ?? info?.EPS),
     pe: numeric(info?.pe ?? info?.PClosingPerEPS),
+    sectorPe: numeric(epsInfo.sectorPE ?? info?.sectorPE),
     baseVolume: numeric(info?.baseVol ?? info?.baseVolume),
   };
   const sourceStatus = {
