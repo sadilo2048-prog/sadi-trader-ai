@@ -102,20 +102,23 @@ export function assessTradeReadiness(input: {
     blockers.push("هویت نماد یکتا و بدون ابهام نیست.");
     return { state: "not_evaluable", blockers };
   }
-  if (!input.conflictsResolved || input.coverage.conflicting > 0 || input.freshness === "conflicting") {
-    blockers.push("شواهد متعارض هنوز حل‌وفصل نشده‌اند.");
-    return { state: "blocked_by_conflict", blockers };
-  }
-  if (input.freshness !== "live_verified" && input.freshness !== "last_session") {
-    blockers.push("تازگی داده برای ارزیابی معتبر کافی نیست.");
-    return { state: "blocked_by_freshness", blockers };
-  }
-  if (input.coverage.required <= 0 || input.coverage.available < input.coverage.required ||
-      input.coverage.missing > 0 || input.coverage.stale > 0 || input.coverage.invalid > 0) {
-    blockers.push("پوشش شواهد الزامی کامل و معتبر نیست.");
-    return { state: "blocked_by_coverage", blockers };
-  }
-  if (!input.identityUnique) return { state: "not_evaluable", blockers };
+
+  const hasConflict = !input.conflictsResolved || input.coverage.conflicting > 0 || input.freshness === "conflicting";
+  const freshnessReady = input.freshness === "live_verified" || input.freshness === "last_session";
+  const coverageReady = input.coverage.required > 0 &&
+    input.coverage.available >= input.coverage.required &&
+    input.coverage.missing === 0 &&
+    input.coverage.stale === 0 &&
+    input.coverage.invalid === 0;
+
+  if (hasConflict) blockers.push("شواهد متعارض هنوز حل‌وفصل نشده‌اند.");
+  if (!freshnessReady) blockers.push("تازگی داده برای ارزیابی معتبر کافی نیست.");
+  if (!coverageReady) blockers.push("پوشش شواهد الزامی کامل و معتبر نیست.");
+
+  if (hasConflict) return { state: "blocked_by_conflict", blockers };
+  if (!freshnessReady) return { state: "blocked_by_freshness", blockers };
+  if (!coverageReady) return { state: "blocked_by_coverage", blockers };
+
   return {
     state: "eligible_for_review",
     blockers: input.freshness === "last_session" ? ["این وضعیت فقط برای بررسی آخرین جلسه است؛ سیگنال زنده مجاز نیست."] : [],
