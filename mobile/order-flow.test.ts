@@ -50,4 +50,16 @@ assert(parseAgahOrderFlowSnapshot({
   tables: [],
 }) === null, "non-instrument pages without depth should be ignored");
 
+
+const nouri = parseAgahOrderFlowSnapshot({
+  title: "آساتریدر | جزئیات نماد",
+  url: "https://mobile.agah.com/auth/instrument/IRO1MNOR0001",
+  capturedAt: "2026-12-30T08:00:00.000Z",
+  text: "جزئیات نماد 1 نوری (بورس) قیمت آخرین معامله 25,000 عمق بازار نوری بورس قیمت حجم تعداد 25,100 100,000 10 24,900 200,000 20",
+  tables: [],
+});
+assert(nouri !== null, "another symbol should be parsed");
+const multiSymbolReport = buildOrderFlowReport([...appended, nouri]);
+assert(multiSymbolReport.includes("فملی") && multiSymbolReport.includes("نوری"), "combined report must keep separate symbol groups");
+
 console.log("Order flow tests passed");

@@ -197,12 +197,8 @@ export function summarizeOrderFlowPressure(snapshot: OrderFlowSnapshot): OrderFl
   };
 }
 
-export function buildOrderFlowReport(snapshots: OrderFlowSnapshot[], symbol?: string): string {
-  const selected = snapshots
-    .filter((item) => !symbol || cleanSymbol(item.symbol) === cleanSymbol(symbol))
-    .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
-    .slice(-3);
-  if (!selected.length) return "هیچ snapshot عمق بازار آگاه برای تحلیل ثبت نشده است.";
+function renderOrderFlowGroup(group: OrderFlowSnapshot[]): string {
+  const selected = [...group].sort((a, b) => a.capturedAt.localeCompare(b.capturedAt)).slice(-3);
   const latest = selected[selected.length - 1];
   const previous = selected.length > 1 ? selected[selected.length - 2] : null;
   const pressure = summarizeOrderFlowPressure(latest);
@@ -224,6 +220,21 @@ export function buildOrderFlowReport(snapshots: OrderFlowSnapshot[], symbol?: st
   return lines.join("\n");
 }
 
+export function buildOrderFlowReport(snapshots: OrderFlowSnapshot[], symbol?: string): string {
+  const groups = new Map<string, OrderFlowSnapshot[]>();
+  for (const item of snapshots) {
+    if (symbol && cleanSymbol(item.symbol) !== cleanSymbol(symbol)) continue;
+    const key = item.instrumentId || cleanSymbol(item.symbol) || "unknown";
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  const recentGroups = [...groups.values()]
+    .sort((a, b) => b[b.length - 1].capturedAt.localeCompare(a[a.length - 1].capturedAt))
+    .slice(0, symbol ? 1 : 6);
+  if (!recentGroups.length) return "هیچ snapshot عمق بازار آگاه برای تحلیل ثبت نشده است.";
+  return recentGroups.map(renderOrderFlowGroup).join("\n\n");
+}
 export function formatOrderFlowNumber(value: number | null): string {
   return value === null ? "—" : Math.round(value).toLocaleString("fa-IR");
 }

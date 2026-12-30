@@ -353,7 +353,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onSnapshotCaptur
         setStatus(message + " دوباره تلاش کن.");
       }
     }
-  }, [onPageRead, pages, visitNextPage]);
+  }, [onPageRead, onSnapshotCaptured, pages, visitNextPage]);
 
   const clearPages = () => {
     setPages([]);
