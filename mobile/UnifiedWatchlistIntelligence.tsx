@@ -360,24 +360,49 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       if (mountedRef.current) setModelStatus(currentModelStatus);
 
       if (!mountedRef.current) return;
+      let aiBatchCount = 0;
+      let aiBatchFailures = 0;
       if (currentModelStatus.loaded) {
-        setAnalysisStatus("داده‌ها آماده‌اند؛ دستیار آفلاین در حال تفسیر همه نمادهای واچ‌لیست است...");
+        aiBatchCount = Math.ceil(nextItems.length / UNIFIED_AI_BATCH_SIZE);
+        const answerParts: string[] = [];
+        const batchErrors: string[] = [];
         setOfflineAnswer("");
-        try {
-          const answer = await askOfflineAssistant(
-            "تمام نمادهای واچ‌لیست را با هم و جداگانه بررسی کن. فیلدهای evidenceFreshness و researchAndReadiness در هر نماد، وضعیت قطعی کنترل کیفیت هستند؛ امتیاز اولویت پژوهشی را هرگز به معنی آمادگی بررسی یا معامله تفسیر نکن و مانع‌های آمادگی را دور نزن. ابتدا وضعیت و کیفیت داده و زمان واقعی منبع را توضیح بده. سپس برای هر نماد فقط بر اساس شواهد موجود، قیمت و تغییر، فعالیت، اولویت پژوهشی، دلایل موافق و مخالف، محدودیت‌ها و سناریوهای مشروط را خلاصه کن. نمادها را مقایسه کن، اما امتیاز اولویت را احتمال سود تلقی نکن. اگر داده بنیادی، کدال، خبر، ارز، کالا یا timestamp معتبر در payload نیست، صریحاً اعلام کن که بررسی نشده است. هیچ عدد یا رویدادی را حدس نزن و هیچ توصیه قطعی خرید/فروش ارائه نکن.",
-            evidence,
-            (token) => {
-              if (mountedRef.current) setOfflineAnswer((previous) => previous + token);
-            },
-          );
-          if (mountedRef.current) setOfflineAnswer(answer);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
-          if (mountedRef.current) {
-            setAnalysisError(`خطای دستیار آفلاین: ${message}`);
-            setOfflineAnswer(`دستیار آفلاین در این نوبت نتوانست پاسخ معتبر تولید کند. علت فنی: ${message} گزارش محاسباتی و داده‌های آنلاین همچنان در دسترس‌اند؛ هیچ نتیجه زبانی ساختگی جایگزین نشده است.`);
+        for (let offset = 0; offset < nextItems.length; offset += UNIFIED_AI_BATCH_SIZE) {
+          if (!mountedRef.current) break;
+          const batchNumber = Math.floor(offset / UNIFIED_AI_BATCH_SIZE) + 1;
+          const batchItems = nextItems.slice(offset, offset + UNIFIED_AI_BATCH_SIZE);
+          const evidence = buildBatchEvidence(batchItems, batchNumber, aiBatchCount);
+          const batchSymbols = batchItems.map((item) => item.symbol).join("، ");
+          setAnalysisStatus(`تحلیل آفلاین گروه ${batchNumber} از ${aiBatchCount}: ${batchSymbols}`);
+          let streamedText = "";
+          try {
+            const answer = await askOfflineAssistant(
+              `فقط این گروه از نمادها را بررسی کن: ${batchSymbols}. برای هر نماد کیفیت و تازگی داده، تطبیق هویت، اولویت پژوهشی، آمادگی بررسی، دلایل موافق و مخالف، شواهد کدال و InsCode در صورت وجود و اثر اطلاعات پرتفوی آگاه را خلاصه کن. محدودیت‌های مشترک را یک‌بار بگو. امتیاز اولویت پژوهشی را احتمال سود یا سیگنال خرید/فروش تلقی نکن. داده ناموجود را حدس نزن. اگر داده آگاه موجود نیست، صریحاً اعلام کن. هیچ سفارش خودکاری پیشنهاد یا اجرا نکن.`,
+              evidence,
+              (token) => { streamedText += token; },
+            );
+            const finalText = answer.trim() || streamedText.trim();
+            if (!finalText) {
+              aiBatchFailures += 1;
+              const diagnostics = getOfflineInferenceDiagnostics();
+              batchErrors.push(`گروه ${batchNumber} (${batchSymbols}) پاسخ متنی تولید نکرد؛ وضعیت استنتاج: ${diagnostics.status}.`);
+            } else {
+              answerParts.push(`گروه ${batchNumber}/${aiBatchCount} · ${batchSymbols}\\n${finalText}`);
+            }
+          } catch (error) {
+            aiBatchFailures += 1;
+            const message = error instanceof Error ? error.message : "خطای نامشخص در استنتاج آفلاین.";
+            batchErrors.push(`گروه ${batchNumber} (${batchSymbols}) ناموفق بود: ${message}`);
           }
+          if (mountedRef.current) {
+            setOfflineAnswer([...answerParts, ...batchErrors].join("\\n\\n"));
+          }
+        }
+        if (mountedRef.current) {
+          setOfflineAnswer([...answerParts, ...batchErrors].join("\\n\\n") || "هیچ گروهی پاسخ متنی تولید نکرد.");
+          setAnalysisError(aiBatchFailures
+            ? `${aiBatchFailures} گروه از ${aiBatchCount} گروه پاسخ معتبر تولید نکردند؛ گزارش محاسباتی همه نمادها حفظ شده است.`
+            : "");
         }
       } else {
         if (mountedRef.current) {
@@ -390,7 +415,9 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         setAnalysisStatus(
           effectiveSnapshot.status === "unavailable"
             ? "تحلیل از داده ذخیره‌شده یا وضعیت نبود داده تکمیل شد."
-            : "تحلیل مشترک واچ‌لیست تکمیل شد.",
+            : aiBatchFailures > 0
+              ? `تحلیل محاسباتی تکمیل شد؛ تفسیر آفلاین ${aiBatchCount - aiBatchFailures} از ${aiBatchCount} گروه موفق بود.`
+              : "تحلیل مشترک واچ‌لیست تکمیل شد.",
         );
         setReportText(deterministicReport);
       }
