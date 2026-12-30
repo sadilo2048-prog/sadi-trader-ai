@@ -8,6 +8,8 @@ export type TradeDecisionInput = {
   evidence: {
     instrumentId: string | null;
     identityVerified: boolean;
+    /** Source adapters must explicitly attest these canonical provider families. */
+    verifiedQuoteSources: string[];
     sessionOpenConfirmed: boolean;
     candleInstrumentId: string | null;
     orderBookInstrumentId: string | null;
@@ -112,10 +114,14 @@ export function decideTrade(input: TradeDecisionInput): TradeDecision {
   );
   const blockers: string[] = [];
   const quotes = analysis.quotes;
-  const quoteFresh = quotes.filter((quote) =>
-    quote.isin !== null && quote.isin === analysis.isin &&
-    finitePositive(quote.price) && isFresh(quote.sourceTimestamp, analysis.nowMs, maxAge),
-  );
+  const verifiedQuoteSources = new Set(evidence.verifiedQuoteSources.map(canonicalSource)
+    .filter((value): value is string => value !== null));
+  const quoteFresh = quotes.filter((quote) => {
+    const source = canonicalSource(quote.source);
+    return source !== null && verifiedQuoteSources.has(source) &&
+      quote.isin !== null && quote.isin === analysis.isin &&
+      finitePositive(quote.price) && isFresh(quote.sourceTimestamp, analysis.nowMs, maxAge);
+  });
   const sourceIds = new Set(quoteFresh.map((quote) => canonicalSource(quote.source)).filter((value): value is string => value !== null));
   const freshQuoteTimes = quoteFresh.map((quote) => explicitTimestampMs(quote.sourceTimestamp))
     .filter((value): value is number => value !== null);
