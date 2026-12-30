@@ -8,6 +8,7 @@ import { addWatchlistSymbol, normalizeWatchlistSymbol, removeWatchlistSymbol } f
 import { buildWatchlistInsights } from "./watchlist-insights";
 import { matchMarketSymbols, normalizeMarketWatchRows, normalizeTickerSymbol } from "./marketwatch";
 import { fetchMarketSnapshot } from "./market-data-pipeline";
+import { collectIntegratedMarketIntelligence, type IntegratedMarketIntelligence } from "./market-intelligence-pipeline";
 import { calculateSymbolChange } from "./symbol-detail";
 import { filterMarketAttention, rankMarketAttention } from "./market-radar";
 import { configureMarketNotificationChannels } from "./market-notifications";
@@ -34,7 +35,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.2";
+const APP_VERSION = "0.7.3";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -1163,6 +1164,10 @@ export default function App() {
   const [codalLetterDetail, setCodalLetterDetail] = useState<CodalLetterDetail | null>(null);
   const [codalBusy, setCodalBusy] = useState(false);
   const [codalError, setCodalError] = useState("");
+  const [integratedScan, setIntegratedScan] = useState<IntegratedMarketIntelligence | null>(null);
+  const [integratedScanBusy, setIntegratedScanBusy] = useState(false);
+  const [integratedScanProgress, setIntegratedScanProgress] = useState(0);
+  const [integratedScanStatus, setIntegratedScanStatus] = useState("هنوز پایش یکپارچه اجرا نشده است.");
   const [tsetmcInsCode, setTsetmcInsCode] = useState("");
   const [tsetmcEvidence, setTsetmcEvidence] = useState<TsetmcEvidence | null>(null);
   const [tsetmcBusy, setTsetmcBusy] = useState(false);
@@ -1291,6 +1296,38 @@ export default function App() {
     }
   };
 
+  const handleIntegratedScan = async () => {
+    if (integratedScanBusy) return;
+    if (!watchlist.length) {
+      setIntegratedScanStatus("ابتدا نمادهای موردنظر را به واچ‌لیست اضافه کن.");
+      return;
+    }
+    setIntegratedScanBusy(true);
+    setIntegratedScanProgress(0);
+    setIntegratedScanStatus("در حال دریافت snapshot بازار و آماده‌سازی نمادهای واچ‌لیست...");
+    try {
+      const result = await collectIntegratedMarketIntelligence(watchlist, marketRows, {
+        fetchMarket: fetchMarketSnapshot,
+        fetchTsetmc: (instrumentCode) => tsetmcClient.fetchEvidence(instrumentCode, 120),
+        searchCodal: (symbol) => codalClient.searchLetters({ symbol, page: 1 }),
+        readCodal: (tracingNo) => codalClient.readLetter(tracingNo),
+        onProgress: (completed, total, symbol) => {
+          setIntegratedScanProgress(Math.round((completed / Math.max(1, total)) * 100));
+          setIntegratedScanStatus("بررسی " + symbol + " · " + completed + " از " + total + " نماد");
+        },
+      }, 8);
+      setIntegratedScan(result);
+      setMarketRows(result.marketSnapshot.rows);
+      setMarketSnapshotReceivedAt(new Date(result.marketSnapshot.receivedAt).toLocaleString("fa-IR"));
+      setIntegratedScanProgress(100);
+      setIntegratedScanStatus(result.summary.join(" | "));
+    } catch (error) {
+      setIntegratedScanStatus(error instanceof Error ? error.message : "پایش یکپارچه ناموفق بود.");
+    } finally {
+      setIntegratedScanBusy(false);
+    }
+  };
+
   const handleTsetmcFetch = async () => {
     if (tsetmcBusy) return;
     const inferredCode = marketRows.find((row) => row.symbol === watchlist[0])?.instrumentCode ?? "";
@@ -1358,7 +1395,7 @@ export default function App() {
     setOfflineModelError("");
     const evidence: AssistantEvidence = {
       generatedAt: new Date().toISOString(),
-      marketDataStatus: marketRows.length > 0 || capturedAgahPages.length > 0 ? "partial" : "unavailable",
+      marketDataStatus: marketRows.length > 0 || capturedAgahPages.length > 0 || integratedScan !== null ? "partial" : "unavailable",
       sourceObservations: [
         ...results.map((item) => ({
           source: item.source,
@@ -1381,6 +1418,22 @@ export default function App() {
           identityVerified: tsetmcEvidence.quote.identityStatus === "matched",
           status: tsetmcEvidence.status,
         }] : []),
+        ...(integratedScan?.symbols.flatMap((item) => [
+          ...(item.tsetmc ? [{
+            source: "TSETMC " + item.symbol,
+            receivedAt: item.tsetmc.receivedAt,
+            sourceTimestamp: item.tsetmc.quote.sourceTimestampCandidate,
+            identityVerified: item.tsetmc.quote.identityStatus === "matched",
+            status: item.tsetmc.status,
+          }] : []),
+          ...(item.codalSearch ? [{
+            source: "Codal " + item.symbol,
+            receivedAt: item.codalSearch.receivedAt,
+            sourceTimestamp: null,
+            identityVerified: false,
+            status: item.codalSearch.status,
+          }] : []),
+        ]) ?? []),
       ],
       marketRegime: { regime: "unknown", riskPosture: "defensive", allowNewCandidates: false },
       marketFeatures: [
@@ -1402,6 +1455,32 @@ export default function App() {
             pages: agahAnalysisPayload.pages,
           },
         }] : []),
+        ...(integratedScan ? [{
+          integratedMarketIntelligence: {
+            status: integratedScan.status,
+            completeWatchlist: integratedScan.completeWatchlist,
+            summary: integratedScan.summary,
+            symbols: integratedScan.symbols.map((item) => ({
+              symbol: item.symbol,
+              instrumentCode: item.instrumentCode,
+              tsetmc: item.tsetmc ? {
+                status: item.tsetmc.status,
+                quote: item.tsetmc.quote,
+                orderBook: item.tsetmc.orderBook,
+                history: item.tsetmc.history.candles.slice(-60),
+                clientType: item.tsetmc.clientType,
+                notes: item.tsetmc.notes,
+              } : null,
+              codalSearch: item.codalSearch ? {
+                status: item.codalSearch.status,
+                total: item.codalSearch.total,
+                receivedAt: item.codalSearch.receivedAt,
+                latestLetters: item.codalSearch.letters.slice(0, 5),
+              } : null,
+              errors: item.errors,
+            })),
+          },
+        }] : []),
         ...(tsetmcEvidence ? [{
           tsetmcQuote: tsetmcEvidence.quote,
           orderBook: tsetmcEvidence.orderBook,
@@ -1413,7 +1492,21 @@ export default function App() {
       ],
       buyAnalyses: [],
       positionReviews: [],
-      codalReports: codalLetterDetail ? [{
+      codalReports: [
+        ...(integratedScan?.symbols.flatMap((item) => item.latestCodalDetail ? [{
+          symbol: item.symbol,
+          tracingNo: item.latestCodalDetail.letter.tracingNo,
+          title: item.latestCodalDetail.letter.title,
+          sentAt: item.latestCodalDetail.letter.sentAt,
+          reportTitle: item.latestCodalDetail.reportTitle,
+          periodMonths: item.latestCodalDetail.periodMonths,
+          periodEnd: item.latestCodalDetail.periodEnd,
+          audited: item.latestCodalDetail.audited,
+          unitNote: item.latestCodalDetail.unitNote,
+          tables: item.latestCodalDetail.tables.slice(0, 8).map((table) => ({ title: table.title, rows: table.rows.slice(0, 25) })),
+          text: item.latestCodalDetail.text?.slice(0, 12000) ?? null,
+        }] : []) ?? []),
+        ...(codalLetterDetail ? [{
         symbol: codalSearchResult?.symbol ?? codalLetterDetail.letter.symbol,
         tracingNo: codalLetterDetail.letter.tracingNo,
         title: codalLetterDetail.letter.title,
@@ -1427,11 +1520,13 @@ export default function App() {
           title: table.title, rows: table.rows.slice(0, 25),
         })),
         text: codalLetterDetail.text?.slice(0, 12000) ?? null,
-      }] : [],
+        }] : []),
+      ],
       limitations: [
         ...(capturedAgahPages.length ? [`${capturedAgahPages.length} صفحه آگاه با اقدام کاربر ثبت شده‌اند؛ این پیمایش راهنمایی‌شده است و اسکن کامل حساب محسوب نمی‌شود. زمان منبع، هویت و کامل‌بودن داده‌ها مستقل تأیید نشده‌اند.`, ...(agahAnalysisPayload.truncated ? ["برای رعایت محدودیت حافظه مدل آفلاین، بخشی از متن/جدول‌ها در payload تحلیل کوتاه شده است."] : []), ...agahPortfolioAnalysis.warnings] : []),
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
         ...(tsetmcEvidence ? tsetmcEvidence.notes : ["شواهد جزئی TSETMC هنوز از گوشی دریافت نشده‌اند."]),
+        ...(integratedScan ? [...integratedScan.summary, ...integratedScan.symbols.flatMap((item) => item.errors)] : ["پایش یکپارچه واچ‌لیست هنوز اجرا نشده است."]),
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
         "رژیم شاخص بازار، دفتر سفارش معتبر و داده جریان نقدینگی هنوز کامل نیستند.",
         "اطلاعات کدال فقط در صورت اتصال مستقیم موفق گوشی به دامنه‌های کدال در دسترس است؛ نبود دسترسی به معنی نبود اطلاعیه نیست.",
@@ -2203,6 +2298,24 @@ export default function App() {
                 <View style={styles.radarStatusDot} />
                 <Text style={styles.radarStatusText}>بدون ارسال سفارش · فقط تحلیل و هشدار دستی</Text>
               </View>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>پایش یکپارچه TSETMC + کدال + واچ‌لیست</Text>
+              <Text style={styles.detail}>با یک اجرا، snapshot بازار دریافت می‌شود و برای نمادهای واچ‌لیست، شواهد جزئی TSETMC و اطلاعیه‌های کدال به‌صورت فقط‌خواندنی جمع‌آوری می‌شوند. درخواست‌ها روی گوشی اجرا می‌شوند؛ هیچ داده حساب آگاه به سرور ارسال نمی‌شود.</Text>
+              <TouchableOpacity accessibilityRole="button" onPress={() => { void handleIntegratedScan(); }} disabled={integratedScanBusy || watchlist.length === 0} style={[styles.button, (integratedScanBusy || watchlist.length === 0) && styles.buttonDisabled]}>
+                <Text style={styles.buttonText}>{integratedScanBusy ? "در حال گردآوری یکپارچه..." : "اجرای پایش یکپارچه واچ‌لیست"}</Text>
+              </TouchableOpacity>
+              {integratedScanBusy ? <View style={{ height: 7, borderRadius: 5, overflow: "hidden", backgroundColor: "#302d26" }}><View style={{ width: integratedScanProgress + "%", height: 7, backgroundColor: "#d4af37" }} /></View> : null}
+              <Text style={styles.radarStatusText}>{integratedScanBusy ? integratedScanProgress + "٪" : integratedScan ? "وضعیت: " + integratedScan.status : "آماده اجرا"}</Text>
+              <Text style={styles.detail}>{integratedScanStatus}</Text>
+              {integratedScan?.symbols.map((item) => (
+                <View key={item.symbol} style={styles.radarEvidenceRow}>
+                  <Text style={styles.radarEvidenceState}>TSETMC: {item.tsetmc?.status ?? "ناموجود"} · کدال: {item.codalSearch?.status ?? "ناموجود"}</Text>
+                  <Text style={styles.detail}>{item.symbol}</Text>
+                </View>
+              ))}
+              {integratedScan ? <Text style={styles.warningText}>این گزارش پوشش کامل بازار یا تازگی قطعی داده را تضمین نمی‌کند؛ هیچ timestamp تأییدنشده به‌عنوان داده زنده استفاده نمی‌شود.</Text> : null}
             </View>
 
             <View style={styles.card}>
