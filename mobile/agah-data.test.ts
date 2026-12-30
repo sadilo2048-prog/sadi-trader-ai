@@ -1,5 +1,6 @@
 import {
   buildAgahShortReport,
+  EMPTY_AGAH_SCAN_SUMMARY,
   prepareAgahPagesForAnalysis,
   serializeAgahRawData,
   upsertAgahSnapshot,
@@ -43,10 +44,15 @@ assert(mergedScroll[0].tables[0][2] === "فملی | 200", "newly visible rows sh
 const report = buildAgahShortReport(refreshed);
 assert(report.includes("صفحات ثبت‌شده: 2"), "short report should show page coverage");
 assert(report.includes("اسکن خودکار کل حساب انجام نشده"), "short report must disclose incomplete coverage");
+const scan = { ...EMPTY_AGAH_SCAN_SUMMARY, status: "completed" as const, attemptedPages: 1, capturedPages: 1, discoveredLinks: 0, startedAt: "2026-12-30T06:00:00.000Z", finishedAt: "2026-12-30T06:01:00.000Z" };
+const scanReport = buildAgahShortReport(refreshed, scan);
+assert(scanReport.includes("لینک پیدا‌شده: 0"), "short report must expose discovered-link count, including zero");
+assert(scanReport.includes("ثبت موفق: 1"), "short report must distinguish successful captures from attempts");
 
-const raw = JSON.parse(serializeAgahRawData(refreshed)) as { pageCount: number; completeAccountScan: boolean; snapshots: unknown[] };
+const raw = JSON.parse(serializeAgahRawData(refreshed, scan)) as { pageCount: number; completeAccountScan: boolean; scan: { discoveredLinks: number }; snapshots: unknown[] };
 assert(raw.pageCount === 2 && raw.snapshots.length === 2, "raw report should include all pages");
 assert(raw.completeAccountScan === false, "raw report must not claim full account scan");
+assert(raw.scan.discoveredLinks === 0, "raw report must preserve scan diagnostics");
 
 const many = Array.from({ length: 35 }, (_, i) => page(`https://online.agah.com/p/${i}`, `صفحه ${i}`));
 assert(upsertAgahSnapshot([], many[0]).length === 1, "sanity check");
@@ -73,4 +79,5 @@ assert(extractionScript.includes("seenRows"), "extractor should deduplicate rows
 assert(extractionScript.includes("cells.some(Boolean)"), "extractor should skip only rows that contain no cell values");
 assert(!extractionScript.includes(".filter(Boolean)"), "extractor must preserve empty cell positions for correct column mapping");
 assert(extractionScript.includes("SADI_AGAH_VISIBLE_PAGE"), "extractor should preserve the mobile message contract");
+assert(extractionScript.includes("[data-href]") && extractionScript.includes("[routerlink]"), "extractor should discover visible SPA navigation targets without clicking them");
 console.log("Agah DOM extraction tests passed");
