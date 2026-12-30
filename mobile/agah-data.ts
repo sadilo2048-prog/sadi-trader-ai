@@ -9,6 +9,25 @@ export type AgahPageSnapshot = {
 export const MAX_AGAH_PAGES = 30;
 export const MAX_AGAH_TOTAL_TEXT = 60000;
 
+export type AgahScanSummary = {
+  status: "idle" | "running" | "completed" | "stopped" | "failed";
+  attemptedPages: number;
+  capturedPages: number;
+  failedPages: number;
+  discoveredLinks: number;
+  queuedLinks: number;
+  skippedLinks: number;
+  maxPages: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+export const EMPTY_AGAH_SCAN_SUMMARY: AgahScanSummary = {
+  status: "idle", attemptedPages: 0, capturedPages: 0, failedPages: 0,
+  discoveredLinks: 0, queuedLinks: 0, skippedLinks: 0, maxPages: 25,
+  startedAt: null, finishedAt: null,
+};
+
 function pageKey(url: string): string {
   try {
     const parsed = new URL(url);
@@ -64,7 +83,7 @@ export function upsertAgahSnapshot(
   return updated.slice(-MAX_AGAH_PAGES);
 }
 
-export function buildAgahShortReport(pages: AgahPageSnapshot[]): string {
+export function buildAgahShortReport(pages: AgahPageSnapshot[], scan?: AgahScanSummary): string {
   const totalCharacters = pages.reduce((sum, page) => sum + page.text.length, 0);
   const totalTables = pages.reduce((sum, page) => sum + page.tables.length, 0);
   const lines = [
@@ -72,7 +91,10 @@ export function buildAgahShortReport(pages: AgahPageSnapshot[]): string {
     `صفحات ثبت‌شده: ${pages.length} از حداکثر ${MAX_AGAH_PAGES} صفحه در این نشست`,
     `جدول‌های دریافت‌شده: ${totalTables} | متن: ${totalCharacters.toLocaleString("fa-IR")} نویسه`,
     "روش دریافت: پیمایش خودکار پیوندهای داخلی امن و ثبت صفحات قابل دسترس؛ تکمیل کل حساب تضمین نشده است.",
-    "وضعیت پوشش: اسکن خودکار کل حساب انجام نشده؛ پیمایش فقط پیوندهای داخلی قابل دسترس را پوشش می‌دهد و صفحات پویا، محدودشده یا فاقد پیوند ممکن است جا بمانند.",
+    scan ? `پیمایش: ${scan.status} | تلاش: ${scan.attemptedPages} | ثبت موفق: ${scan.capturedPages} | خطا: ${scan.failedPages} | لینک پیدا‌شده: ${scan.discoveredLinks} | لینک صف: ${scan.queuedLinks} | کنارگذاشته‌شده: ${scan.skippedLinks}` : "جزئیات پیمایش در این گزارش موجود نیست.",
+    scan?.startedAt ? `شروع پیمایش: ${scan.startedAt}` : "",
+    scan?.finishedAt ? `پایان پیمایش: ${scan.finishedAt}` : "",
+    "وضعیت پوشش: اسکن کامل حساب انجام نشده؛ پیوندهای داخلی قابل مشاهده بررسی می‌شوند و صفحات پویا، محدودشده، فاقد پیوند یا خارج از سقف پیمایش ممکن است جا بمانند.",
     ...pages.slice(-8).map((page, index) =>
       `${index + 1}. ${page.title || "صفحه بدون عنوان"} | ${page.tables.length} جدول | ${page.text.length} نویسه | ${new Date(page.capturedAt).toLocaleString("fa-IR")}`,
     ),
@@ -81,7 +103,7 @@ export function buildAgahShortReport(pages: AgahPageSnapshot[]): string {
   return lines.join("\n");
 }
 
-export function serializeAgahRawData(pages: AgahPageSnapshot[]): string {
+export function serializeAgahRawData(pages: AgahPageSnapshot[], scan?: AgahScanSummary): string {
   const budget = MAX_AGAH_TOTAL_TEXT;
   let remaining = budget;
   const snapshots = pages.map((page) => {
@@ -104,6 +126,7 @@ export function serializeAgahRawData(pages: AgahPageSnapshot[]): string {
     pageCount: pages.length,
     textBudget: budget,
     textTruncated: pages.some((page, index) => snapshots[index].textTruncated),
+    scan: scan ?? null,
     snapshots,
   }, null, 2);
 }
