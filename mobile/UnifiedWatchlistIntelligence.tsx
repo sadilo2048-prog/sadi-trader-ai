@@ -91,6 +91,10 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
 
   const runAnalysis = useCallback(async () => {
     const symbols = watchlistRef.current;
+    const capturedAgahPages = agahPagesRef.current;
+    const capturedInstrumentIntelligence = instrumentIntelligenceRef.current;
+    const agahPortfolioAnalysis = analyzeAgahPortfolio(capturedAgahPages);
+    const agahPortfolioSummary = buildAgahPortfolioSummary(agahPortfolioAnalysis);
     if (runningRef.current) { pendingRunRef.current = true; return; }
     if (!symbols.length) {
       setAnalysisStatus("واچ‌لیست خالی است؛ ابتدا نماد اضافه کنید.");
@@ -136,15 +140,32 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         effectiveSnapshot.error ? [] : effectiveSnapshot.rows,
       );
       setItems(nextItems);
+      const outputProfile = getUnifiedOutputProfile(nextItems.length);
       const deterministicReport = [
         buildUnifiedWatchlistReport(effectiveSnapshot, nextItems),
         "",
         "TSETMC MarketOverall:",
         `وضعیت: ${nextMarketOverview.status} · شاخص کل: ${nextMarketOverview.indexLastValue ?? "ناموجود"} · تغییر: ${nextMarketOverview.indexChange ?? "ناموجود"} · شاخص هم‌وزن: ${nextMarketOverview.equalWeightIndexLastValue ?? "ناموجود"} · ارزش بازار: ${nextMarketOverview.marketValue ?? "ناموجود"} · تازگی: نامشخص`,
         "",
-        "Codal watchlist scan:",
-        ...nextCodalEvidence.map((item) => `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, 3).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${item.details[0] ? ` · جزئیات: ${item.details[0].reportTitle || item.details[0].letter.title} · ${item.details[0].tables.length} جدول · ${item.details[0].unitNote || "واحد نامشخص"}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}${item.error ? ` · ${item.error}` : ""}`),
-      ].join("\n");
+        "Codal watchlist scan · حالت: " + outputProfile,
+        ...nextCodalEvidence.map((item, index) => {
+          const noticeLimit = outputProfile === "full" ? 3 : 1;
+          const includeDetail = outputProfile === "full" || index < 3;
+          const detail = includeDetail ? item.details[0] : null;
+          return `${item.symbol}: ${item.status} · ${item.total} اطلاعیه · ${item.letters.slice(0, noticeLimit).map((letter) => `${letter.sentAt} ${letter.title}`).join(" | ") || "عنوانی دریافت نشد"}${detail ? ` · جزئیات: ${detail.reportTitle || detail.letter.title} · ${detail.tables.length} جدول · ${detail.unitNote || "واحد نامشخص"}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}${item.error ? ` · ${item.error}` : ""}`;
+        }),
+        "",
+        "Agah portfolio · صفحات قابل مشاهده و ثبت‌شده: " + capturedAgahPages.length,
+        capturedAgahPages.length
+          ? agahPortfolioSummary
+          : "هنوز صفحه‌ای از آگاه ثبت نشده است؛ پوشش پرتفوی موجود نیست.",
+        "پوشش آگاه فقط از صفحات قابل مشاهده و ثبت‌شده است؛ اسکن کامل حساب محسوب نمی‌شود.",
+        "",
+        "TSETMC InsCode intelligence:",
+        capturedInstrumentIntelligence
+          ? `${capturedInstrumentIntelligence.requestedSymbol} · InsCode ${capturedInstrumentIntelligence.insCode} · هویت ${capturedInstrumentIntelligence.identityStatus} · وضعیت ${capturedInstrumentIntelligence.status} · اطلاعیه ${capturedInstrumentIntelligence.announcements.length} · پیام ناظر ${capturedInstrumentIntelligence.messages.length}`
+          : "پرونده اختصاصی InsCode هنوز ثبت نشده است.",
+      ].join("\\n");
       const baseEvidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
       const evidence: AssistantEvidence = {
         ...baseEvidence,
