@@ -46,7 +46,7 @@ async function main() {
     ["فملی"],
     [row("فملی", "123"), row("فملی", "999")],
     {
-      fetchMarket: async () => snapshot,
+      fetchMarket: async () => ({ ...snapshot, rows: [row("فملی", "123"), row("فملی", "999")], recordCount: 2, symbolCount: 2 }) as MarketSnapshot,
       fetchTsetmc: async () => { throw new Error("must not be called for ambiguous identity"); },
       searchCodal: async (symbol) => ({ status: "ok", symbol, letters: [], total: 0 } as never),
       readCodal: async () => null,
