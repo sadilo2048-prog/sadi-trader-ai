@@ -15,6 +15,7 @@ import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineMod
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
 import { tsetmcClient, type TsetmcEvidence } from "./tsetmc-client";
+import { analyzeTsetmcOrderFlow } from "./order-flow";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -34,7 +35,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.2";
+const APP_VERSION = "0.7.4";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -2286,6 +2287,24 @@ export default function App() {
                   <Text style={styles.noticeText}>عمق خرید: {tsetmcEvidence.orderBook.bidDepth?.toLocaleString("fa-IR") ?? "—"} · عمق فروش: {tsetmcEvidence.orderBook.askDepth?.toLocaleString("fa-IR") ?? "—"}</Text>
                   <Text style={styles.noticeText}>کندل روزانه: {tsetmcEvidence.history.candles.length} · خالص حجم حقیقی: {tsetmcEvidence.clientType.individualNetVolume?.toLocaleString("fa-IR") ?? "ناموجود"}</Text>
                   <Text style={styles.watchlistMeta}>زمان منبع: {tsetmcEvidence.quote.sourceTimestampCandidate ?? "ناموجود"} · {tsetmcEvidence.quote.sourceTimestampStatus} · تاریخچه تعدیل‌شده نیست.</Text>
+                  {(() => {
+                    const flow = analyzeTsetmcOrderFlow(tsetmcEvidence);
+                    const signed = (value: number | null) => value === null ? "ناموجود" : value.toLocaleString("fa-IR");
+                    const pct = (value: number | null) => value === null ? "ناموجود" : `${value.toFixed(2)}٪`;
+                    const groupLabel = (value: string) => value === "net_buy" ? "خالص خرید" : value === "net_sell" ? "خالص فروش" : value === "balanced" ? "متعادل" : "نامشخص";
+                    return (
+                      <View style={styles.orderFlowPanel}>
+                        <Text style={styles.orderFlowTitle}>هوشمندی عمق بازار و جریان پول</Text>
+                        <Text style={styles.noticeText}>فاصله بهترین خرید/فروش: {pct(flow.spreadPct)} · عدم‌تعادل عمق: {pct(flow.depthImbalancePct)}</Text>
+                        <Text style={styles.noticeText}>حجم خالص حقیقی: {signed(flow.individualNetVolume)} · {groupLabel(flow.individualFlow)}</Text>
+                        <Text style={styles.noticeText}>حجم خالص غیرحقیقی: {signed(flow.nonIndividualNetVolume)} · {groupLabel(flow.nonIndividualFlow)}</Text>
+                        <Text style={styles.noticeText}>اختلاف جهت حقیقی/غیرحقیقی: {flow.flowDivergence === null ? "نامشخص" : flow.flowDivergence ? "وجود دارد" : "وجود ندارد"}</Text>
+                        <Text style={styles.noticeText}>برآورد ریالی خالص حقیقی: {signed(flow.individualNetValueEstimate)} · صرفاً تخمینی</Text>
+                        {flow.interpretation.map((line, index) => <Text key={index} style={styles.watchlistMeta}>{line}</Text>)}
+                        {flow.warnings.map((line, index) => <Text key={index} style={styles.warningText}>{line}</Text>)}
+                      </View>
+                    );
+                  })()}
                 </View>
               ) : null}
               {tsetmcError ? <Text style={styles.error}>{tsetmcError}</Text> : null}
@@ -3079,6 +3098,8 @@ const styles = StyleSheet.create({
   symbolMetricRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#302d26", gap: 12 },
   symbolMetricLabel: { color: "#aaa69b", fontSize: 12, textAlign: "right", flex: 1 },
   symbolMetricValue: { color: "#eee7d5", fontSize: 13, fontWeight: "700", textAlign: "left" },
+  orderFlowPanel: { marginTop: 10, padding: 12, borderWidth: 1, borderColor: "#66552b", borderRadius: 12, gap: 7, backgroundColor: "#100f0b" },
+  orderFlowTitle: { color: "#f0d47a", fontSize: 14, fontWeight: "800", textAlign: "right" },
   removeButton: { borderWidth: 1, borderColor: "#74493f", borderRadius: 8, paddingVertical: 7, paddingHorizontal: 12 },
   removeButtonText: { color: "#e28b79", fontSize: 12, fontWeight: "700" },
   secondaryButton: { borderWidth: 1, borderColor: "#9b7e36", borderRadius: 11, padding: 13, alignItems: "center", marginTop: 5 },
