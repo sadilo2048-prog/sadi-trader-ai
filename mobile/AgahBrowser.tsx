@@ -119,8 +119,11 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
     }
     if (!nextUrl) {
       autoScan.current = false;
-      setScanSummary((current) => ({ ...current, status: "completed", finishedAt: new Date().toISOString() }));
-      setStatus("پیمایش پایان یافت: " + visitedPages.current.size + " صفحه تلاش شد. این نتیجه به معنی اسکن کامل حساب نیست.");
+      const limitReached = visitedPages.current.size >= MAX_AUTO_PAGES && scanQueue.current.length > 0;
+      setScanSummary((current) => ({ ...current, status: limitReached ? "limit_reached" : "completed", finishedAt: new Date().toISOString() }));
+      setStatus(limitReached
+        ? "سقف پیمایش " + MAX_AUTO_PAGES + " صفحه رسید؛ " + scanQueue.current.length + " لینک دیگر در صف باقی ماند. اسکن کامل حساب انجام نشده است."
+        : "پیمایش پیوندهای کشف‌شده پایان یافت: " + visitedPages.current.size + " صفحه تلاش شد. این نتیجه به معنی اسکن کامل حساب نیست.");
       return;
     }
     setScanSummary((current) => ({ ...current, attemptedPages: visitedPages.current.size }));
@@ -274,7 +277,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
             finishLoading();
             if (autoScan.current) {
               if (scanTimer.current) clearTimeout(scanTimer.current);
-              scanTimer.current = setTimeout(readVisiblePage, 1400);
+              scanTimer.current = setTimeout(readVisiblePage, 1800);
             }
           }}
           onError={() => {
