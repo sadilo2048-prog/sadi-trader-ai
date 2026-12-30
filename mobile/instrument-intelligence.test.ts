@@ -7,7 +7,7 @@ const info = {
   instrumentInfo: {
     insCode: code, instrumentID: instrumentId, cIsin: "IRO1MSMI0000",
     lVal18AFC: "فملی", lVal30: "ملی صنایع مس ایران",
-    sector: { lSecVal: "فلزات اساسی" }, eps: 1200, pe: 7.1, baseVol: 100000,
+    sector: { lSecVal: "فلزات اساسی" }, eps: { estimatedEPS: "1045", sectorPE: 12.03 }, baseVol: 100000,
   },
 };
 const identity = { instrumentIdentity: { insCode: code, instrumentID: instrumentId, lVal18AFC: "فملی" } };
@@ -45,6 +45,8 @@ async function run() {
   assert.equal(result.identityStatus, "matched");
   assert.equal(result.identity.symbol, "فملی");
   assert.equal(result.identity.instrumentId, instrumentId);
+  assert.equal(result.identity.eps, 1045);
+  assert.equal(result.identity.sectorPe, 12.03);
   assert.equal(result.announcements.length, 1);
   assert.equal(result.announcements[0].tracingNo, 123);
   assert.equal(result.announcements[0].url, "https://www.codal.ir/Reports/Decision.aspx?LetterSerial=abc");
