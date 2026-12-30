@@ -342,7 +342,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
         </View>
         <Text style={styles.hint}>پس از ورود، پیمایش را آغاز کن. برنامه فقط مقصدهای ناوبری قابل مشاهده را بررسی می‌کند؛ هیچ کنترل یا فرمی را فعال نمی‌کند. مسیرهای معامله، لغو، انتقال وجه و خروج مسدودند.</Text>
         <View style={styles.scanProgressHeader}><Text style={styles.status}>وضعیت پیمایش: {scanSummary.status} | تلاش: {scanSummary.attemptedPages}/{scanSummary.maxPages} | ثبت: {scanSummary.capturedPages} | خطا: {scanSummary.failedPages}</Text><Text style={styles.scanProgressPercent}>{scanProgress}٪</Text></View>
-        <View style={styles.scanProgressTrack}><View style={[styles.scanProgressFill, { width: `${scanProgress}%` }]} /></View>
+        <View style={styles.scanProgressTrack}><View style={[styles.scanProgressFill, { width: `${scanProgress}%` as `${number}%` }]} /></View>
         <Text style={styles.pageMeta}>درصد، میزان استفاده از سقف ۲۵ صفحه را نشان می‌دهد و به معنی درصد پوشش کل حساب نیست.</Text>
         {pages.length > 0 ? <View style={styles.portfolioSummaryBox}><Text style={styles.portfolioSummaryText}>{portfolioSummary}</Text></View> : null}
         {pages.length > 0 ? (
