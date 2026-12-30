@@ -34,7 +34,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.2";
+const APP_VERSION = "0.7.3";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -1664,15 +1664,17 @@ export default function App() {
     let cancelled = false;
     setSymbolsLoading(true);
     setSymbolsLoadError("");
-    fetchMarketSnapshot().then((snapshot) => {
+    fetchMarketSnapshot({ cacheStore: AsyncStorage }).then((snapshot) => {
       if (cancelled) return;
       const rows = snapshot.rows;
       setMarketRows(rows);
       if (rows.some((row) => row.symbol)) {
-        setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
+        setMarketSnapshotReceivedAt(new Date(snapshot.lastSuccessfulReceivedAt ?? snapshot.receivedAt).toLocaleString("fa-IR"));
       }
       if (snapshot.status !== "ready" || !rows.some((row) => row.symbol)) {
-        setSymbolsLoadError(`کیفیت snapshot بازار: ${snapshot.status} · HTTP: ${snapshot.httpStatus ?? "نامشخص"} · ${snapshot.error ?? snapshot.qualityNotes[3]}`);
+        setSymbolsLoadError(snapshot.deliveryStatus === "cached"
+          ? `دریافت زنده TSETMC ناموفق بود؛ داده ذخیره‌شده نمایش داده می‌شود · سن کش: ${snapshot.cacheAgeSeconds ?? "نامشخص"} ثانیه · HTTP: ${snapshot.httpStatus ?? "نامشخص"} · ${snapshot.error ?? "خطای منبع"}`
+          : `کیفیت snapshot بازار: ${snapshot.status} · HTTP: ${snapshot.httpStatus ?? "نامشخص"} · ${snapshot.error ?? snapshot.qualityNotes[3]}`);
       }
     }).catch((error) => {
       if (!cancelled) setSymbolsLoadError(error instanceof Error ? error.message : "خطای نامشخص هنگام دریافت نمادها");
@@ -1739,7 +1741,7 @@ export default function App() {
     setWatchlistRefreshing(true);
     setWatchlistRefreshError("");
     try {
-      const snapshot = await fetchMarketSnapshot();
+      const snapshot = await fetchMarketSnapshot({ cacheStore: AsyncStorage });
       const rows = snapshot.rows;
       if (snapshot.status === "unavailable" || rows.length === 0 || !rows.some((row) => row.symbol)) {
         setWatchlistRefreshError(
@@ -1748,9 +1750,11 @@ export default function App() {
         return;
       }
       setMarketRows(rows);
-      setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
+      setMarketSnapshotReceivedAt(new Date(snapshot.lastSuccessfulReceivedAt ?? snapshot.receivedAt).toLocaleString("fa-IR"));
       setWatchlistStatus(
-        `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
+        snapshot.deliveryStatus === "cached"
+          ? `داده ذخیره‌شده محلی نمایش داده شد؛ زنده نیست · سن کش: ${snapshot.cacheAgeSeconds ?? "نامشخص"} ثانیه · خطای دریافت زنده: ${snapshot.error ?? "نامشخص"}`
+          : `داده ${rows.length} ردیف مستقیماً روی گوشی دریافت و پردازش شد؛ وضعیت کیفیت: ${snapshot.status}؛ تازگی منبع هنوز تأیید نشده است.`,
       );
     } catch (error) {
       setWatchlistRefreshError(error instanceof Error ? error.message : "خطای نامشخص هنگام دریافت snapshot بازار");
