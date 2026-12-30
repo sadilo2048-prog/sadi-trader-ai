@@ -174,6 +174,9 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         const batchBase = buildUnifiedWatchlistEvidence(effectiveSnapshot, batchItems, undefined, nextItems.length);
         const batchSymbols = new Set(batchItems.map((item) => normalizeTickerSymbol(item.symbol)));
         const batchCodalEvidence = nextCodalEvidence.filter((item) => batchSymbols.has(normalizeTickerSymbol(item.symbol)));
+        const batchInstrumentIntelligence = capturedInstrumentIntelligence && batchSymbols.has(normalizeTickerSymbol(capturedInstrumentIntelligence.requestedSymbol))
+          ? capturedInstrumentIntelligence
+          : null;
         const noticeLimit = outputProfile === "full" ? 3 : 1;
         const agahCaptureTimes = capturedAgahPages.map((page) => page.capturedAt).filter(Boolean).sort();
         const latestAgahCapture = agahCaptureTimes.length ? agahCaptureTimes[agahCaptureTimes.length - 1] : null;
@@ -202,12 +205,12 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               identityVerified: false,
               status: "visible_pages_only_incomplete · " + capturedAgahPages.length + " pages",
             }] : []),
-            ...(capturedInstrumentIntelligence ? [{
+            ...(batchInstrumentIntelligence ? [{
               source: "TSETMC InsCode instrument intelligence",
-              receivedAt: capturedInstrumentIntelligence.receivedAt,
-              sourceTimestamp: capturedInstrumentIntelligence.quoteEvidence?.quote.sourceTimestampCandidate ?? null,
-              identityVerified: capturedInstrumentIntelligence.identityStatus === "matched",
-              status: capturedInstrumentIntelligence.status + " · " + capturedInstrumentIntelligence.identityStatus,
+              receivedAt: batchInstrumentIntelligence.receivedAt,
+              sourceTimestamp: batchInstrumentIntelligence.quoteEvidence?.quote.sourceTimestampCandidate ?? null,
+              identityVerified: batchInstrumentIntelligence.identityStatus === "matched",
+              status: batchInstrumentIntelligence.status + " · " + batchInstrumentIntelligence.identityStatus,
             }] : []),
           ],
           marketFeatures: [
@@ -256,23 +259,23 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
                 pageTitles: capturedAgahPages.slice(0, 12).map((page) => page.title),
               },
             }] : []),
-            ...(capturedInstrumentIntelligence ? [{
+            ...(batchInstrumentIntelligence ? [{
               instrumentIntelligence: {
-                status: capturedInstrumentIntelligence.status,
-                insCode: capturedInstrumentIntelligence.insCode,
-                identityStatus: capturedInstrumentIntelligence.identityStatus,
-                identity: capturedInstrumentIntelligence.identity,
-                identityChecks: capturedInstrumentIntelligence.identityChecks,
-                sourceStatus: capturedInstrumentIntelligence.sourceStatus,
-                quoteEvidence: capturedInstrumentIntelligence.quoteEvidence ? {
-                  quote: capturedInstrumentIntelligence.quoteEvidence.quote,
-                  orderBook: capturedInstrumentIntelligence.quoteEvidence.orderBook,
-                  history: capturedInstrumentIntelligence.quoteEvidence.history.candles.slice(-15),
-                  clientType: capturedInstrumentIntelligence.quoteEvidence.clientType,
+                status: batchInstrumentIntelligence.status,
+                insCode: batchInstrumentIntelligence.insCode,
+                identityStatus: batchInstrumentIntelligence.identityStatus,
+                identity: batchInstrumentIntelligence.identity,
+                identityChecks: batchInstrumentIntelligence.identityChecks,
+                sourceStatus: batchInstrumentIntelligence.sourceStatus,
+                quoteEvidence: batchInstrumentIntelligence.quoteEvidence ? {
+                  quote: batchInstrumentIntelligence.quoteEvidence.quote,
+                  orderBook: batchInstrumentIntelligence.quoteEvidence.orderBook,
+                  history: batchInstrumentIntelligence.quoteEvidence.history.candles.slice(-15),
+                  clientType: batchInstrumentIntelligence.quoteEvidence.clientType,
                 } : null,
-                announcements: capturedInstrumentIntelligence.announcements.slice(0, noticeLimit),
-                messages: capturedInstrumentIntelligence.messages.slice(0, 5),
-                notes: capturedInstrumentIntelligence.notes,
+                announcements: batchInstrumentIntelligence.announcements.slice(0, noticeLimit),
+                messages: batchInstrumentIntelligence.messages.slice(0, 5),
+                notes: batchInstrumentIntelligence.notes,
                 tradeSignalsAllowed: false,
               },
             }] : []),
@@ -322,7 +325,9 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               `آگاه: فقط ${capturedAgahPages.length} صفحه قابل مشاهده ثبت شده؛ پوشش کامل حساب تأیید نشده است.`,
               ...agahPortfolioAnalysis.warnings,
             ] : ["صفحه‌ای از آگاه ثبت نشده؛ تحلیل پرتفوی شخصی‌سازی‌شده در این گروه موجود نیست."]),
-            ...(capturedInstrumentIntelligence ? capturedInstrumentIntelligence.notes : ["پرونده اختصاصی InsCode هنوز دریافت نشده است."]),
+            ...(batchInstrumentIntelligence ? batchInstrumentIntelligence.notes : capturedInstrumentIntelligence
+              ? ["پرونده InsCode مربوط به نماد دیگری است و به این گروه اعمال نشد."]
+              : ["پرونده اختصاصی InsCode هنوز دریافت نشده است."]),
             "استنتاج آفلاین به گروه‌های حداکثر سه نمادی تقسیم شده است؛ شکست یک گروه باعث ساخت پاسخ ساختگی یا توقف گروه‌های دیگر نمی‌شود.",
           ],
         };
