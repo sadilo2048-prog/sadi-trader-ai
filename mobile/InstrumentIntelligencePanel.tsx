@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Text, TouchableOpacity, View } from "react-native";
 import { fetchInstrumentIntelligence, type InstrumentIntelligence } from "./instrument-intelligence";
+import { assessTsetmcTradeEvidence, formatTsetmcTradeEvidenceAssessment } from "./trade-evidence-bridge";
 
 type Props = {
   symbol: string;
@@ -50,6 +51,9 @@ export default function InstrumentIntelligencePanel({
       : evidence?.status === "unavailable" ? "منابع ناموجود" : "شواهد ناقص";
   const identityLabel = evidence?.identityStatus === "matched" ? "تطبیق‌شده"
     : evidence?.identityStatus === "mismatch" ? "ناسازگار" : "تأییدنشده";
+  const tradeEvidenceAssessment = evidence?.quoteEvidence
+    ? assessTsetmcTradeEvidence(evidence.quoteEvidence, insCode ?? "")
+    : null;
 
   return (
     <View style={{ backgroundColor: "#151515", borderWidth: 1, borderColor: "#66552b", borderRadius: 16, padding: 15, gap: 9 }}>
@@ -79,6 +83,13 @@ export default function InstrumentIntelligencePanel({
             </View>
           ))}
           <Text style={{ color: "#8e8a80", textAlign: "right", fontSize: 10 }}>زمان دریافت: {evidence.receivedAt} · زمان منبع: فقط نامزد/نامشخص، تأییدنشده</Text>
+          {tradeEvidenceAssessment ? (
+            <View style={{ backgroundColor: "#211d14", borderWidth: 1, borderColor: "#66552b", borderRadius: 10, padding: 10, gap: 5 }}>
+              <Text style={{ color: "#f0d47a", textAlign: "right", fontWeight: "800" }}>ارزیابی شواهد معاملاتی · تصمیم فعلی: انتظار (WAIT)</Text>
+              <Text style={{ color: "#eee7d5", textAlign: "right", fontSize: 11 }}>{`پوشش تأییدشده: ${tradeEvidenceAssessment.verifiedCoverage.available}/${tradeEvidenceAssessment.verifiedCoverage.required} · موجود اما تأییدنشده: ${tradeEvidenceAssessment.presentUnverified} · مفقود: ${tradeEvidenceAssessment.missing} · نامعتبر: ${tradeEvidenceAssessment.invalid} · متعارض: ${tradeEvidenceAssessment.conflicting}`}</Text>
+              <Text style={{ color: "#c9c2ad", textAlign: "right", fontSize: 10 }}>{formatTsetmcTradeEvidenceAssessment(tradeEvidenceAssessment)}</Text>
+            </View>
+          ) : null}
           {evidence.notes.map((note, index) => <Text key={index} style={{ color: "#aaa69b", textAlign: "right", fontSize: 10 }}>• {note}</Text>)}
         </View>
       ) : null}
