@@ -1258,16 +1258,47 @@ export default function App() {
     }
   }, []);
 
+  const autoModelLoadStartedRef = useRef(false);
+
   useEffect(() => {
-    if (activeTab !== "radar") return;
     let mounted = true;
-    getOfflineModelStatus().then((status) => {
-      if (mounted) setOfflineModelStatus(status);
-    }).catch((error) => {
-      if (mounted) setOfflineModelError(error instanceof Error ? error.message : "وضعیت مدل قابل دریافت نیست.");
-    });
+    const initializeOfflineModel = async () => {
+      try {
+        const status = await getOfflineModelStatus();
+        if (!mounted) return;
+        setOfflineModelStatus(status);
+        if (!status.downloaded || status.loaded || autoModelLoadStartedRef.current) return;
+
+        autoModelLoadStartedRef.current = true;
+        const startedAt = Date.now();
+        recordAiPerformanceEvent({ type: "model_load", status: "started" });
+        setOfflineModelBusy(true);
+        setOfflineModelError("");
+        try {
+          await loadOfflineModel();
+          if (!mounted) return;
+          recordAiPerformanceEvent({
+            type: "model_load", status: "success", durationMs: Date.now() - startedAt,
+          });
+          setOfflineModelStatus(await getOfflineModelStatus());
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "بارگذاری خودکار مدل ناموفق بود.";
+          if (!mounted) return;
+          recordAiPerformanceEvent({
+            type: "model_load", status: "error", durationMs: Date.now() - startedAt,
+            error: message.slice(0, 500),
+          });
+          setOfflineModelError(message);
+        } finally {
+          if (mounted) setOfflineModelBusy(false);
+        }
+      } catch (error) {
+        if (mounted) setOfflineModelError(error instanceof Error ? error.message : "وضعیت مدل قابل دریافت نیست.");
+      }
+    };
+    void initializeOfflineModel();
     return () => { mounted = false; };
-  }, [activeTab]);
+  }, [recordAiPerformanceEvent]);
 
   const handleDownloadOfflineModel = async () => {
     if (offlineModelBusy) return;
