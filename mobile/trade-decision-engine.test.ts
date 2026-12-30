@@ -105,4 +105,21 @@ const conflictingQuotes = fixture();
 conflictingQuotes.analysis.quotes[1].price = conflictingQuotes.analysis.quotes[0].price * 1.03;
 assert(decideTrade(conflictingQuotes).action === "WAIT", "price disagreement must block a decision");
 
+
+const unknownSource = fixture();
+unknownSource.analysis.quotes[1].source = "Unverified Mirror";
+assert(decideTrade(unknownSource).action === "WAIT", "unapproved source names must not count as independent quotes");
+
+const staleOrderBook = fixture();
+staleOrderBook.evidence.orderBookTimestamp = "2026-12-30T09:00:00.000Z";
+assert(decideTrade(staleOrderBook).action === "WAIT", "stale order-book evidence must block a decision");
+
+const futureFlow = fixture();
+futureFlow.evidence.moneyFlow!.sourceTimestamp = "2026-12-30T10:00:00.000Z";
+assert(decideTrade(futureFlow).action === "WAIT", "future flow timestamps must block a decision");
+
+const invalidCandleTime = fixture();
+invalidCandleTime.analysis.candles["5m"]![0].timestamp = "2026-12-30T09:00:00";
+assert(decideTrade(invalidCandleTime).action === "WAIT", "timezone-free candle timestamps must block a decision");
+
 console.log("Trade decision engine tests passed");
