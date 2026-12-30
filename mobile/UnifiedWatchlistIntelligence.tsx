@@ -166,39 +166,168 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           ? `${capturedInstrumentIntelligence.requestedSymbol} · InsCode ${capturedInstrumentIntelligence.insCode} · هویت ${capturedInstrumentIntelligence.identityStatus} · وضعیت ${capturedInstrumentIntelligence.status} · اطلاعیه ${capturedInstrumentIntelligence.announcements.length} · پیام ناظر ${capturedInstrumentIntelligence.messages.length}`
           : "پرونده اختصاصی InsCode هنوز ثبت نشده است.",
       ].join("\\n");
-      const baseEvidence = buildUnifiedWatchlistEvidence(effectiveSnapshot, nextItems);
-      const evidence: AssistantEvidence = {
-        ...baseEvidence,
-        sourceObservations: [
-          ...baseEvidence.sourceObservations,
-          { source: "TSETMC MarketOverall", receivedAt: nextMarketOverview.receivedAt, sourceTimestamp: nextMarketOverview.sourceTimestampCandidate, identityVerified: false, status: nextMarketOverview.status },
-          ...nextCodalEvidence.map((item) => ({ source: `Codal ${item.symbol}`, receivedAt: item.receivedAt, sourceTimestamp: null, identityVerified: false, status: `${item.status}: ${item.total} notices` })),
-        ],
-        marketFeatures: [
-          ...(baseEvidence.marketFeatures ?? []),
-          { marketOverview: nextMarketOverview },
-          { codalCoverage: { requested: symbols.length, scanned: nextCodalEvidence.filter((item) => item.status !== "skipped").length, skipped: nextCodalEvidence.filter((item) => item.status === "skipped").length }, codalBySymbol: nextCodalEvidence.map((item) => ({ symbol: item.symbol, status: item.status, total: item.total, notices: item.letters.slice(0, 2).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title.slice(0, 100), sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url })) })) },
-        ],
-        codalReports: nextCodalEvidence.map((item, index) => ({
-          symbol: item.symbol,
-          status: item.status,
-          totalNotices: item.total,
-          notices: item.letters.slice(0, 2).map((letter) => ({ tracingNo: letter.tracingNo, title: letter.title.slice(0, 100), sentAt: letter.sentAt, publishedAt: letter.publishedAt, letterCode: letter.letterCode, url: letter.url, hasAttachment: letter.hasAttachment, hasHtml: letter.hasHtml })),
-          latestReportDetails: index < 6 ? item.details.slice(0, 1).map((detail) => ({
-            tracingNo: detail.letter.tracingNo, reportTitle: detail.reportTitle, periodMonths: detail.periodMonths,
-            periodEnd: detail.periodEnd, audited: detail.audited, unitNote: detail.unitNote,
-            tables: detail.tables.slice(0, 2).map((table) => ({ title: table.title, rows: table.rows.slice(0, 4).map((row) => row.slice(0, 120)) })),
-            text: detail.text?.slice(0, 250) ?? null, truncated: detail.truncated, status: detail.status,
-          })) : [],
-          detailNotIncludedInOfflineContext: index >= 6 && item.details.length > 0,
-          detailError: item.detailError,
-        })),
-        limitations: [
-          ...baseEvidence.limitations,
-          `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
-          ...nextCodalEvidence.filter((item) => item.status !== "ok" || item.detailError).map((item) => `کدال ${item.symbol}: ${item.status}${item.error ? ` · ${item.error}` : ""}${item.detailError ? ` · جزئیات: ${item.detailError}` : ""}`),
-          "برای همه نمادها دو اطلاعیه اخیر و برای شش نماد اول جزئیات محدود آخرین گزارش به payload مدل افزوده می‌شود تا از پرشدن context مدل ۴۰۹۶ توکنی جلوگیری شود؛ پیوست‌های مستقل و همه صفحات تاریخی هنوز پوشش کامل ندارند.",
-        ],
+      const buildBatchEvidence = (
+        batchItems: ReturnType<typeof buildOpportunityResearch>,
+        batchNumber: number,
+        batchCount: number,
+      ): AssistantEvidence => {
+        const batchBase = buildUnifiedWatchlistEvidence(effectiveSnapshot, batchItems, undefined, nextItems.length);
+        const batchSymbols = new Set(batchItems.map((item) => normalizeTickerSymbol(item.symbol)));
+        const batchCodalEvidence = nextCodalEvidence.filter((item) => batchSymbols.has(normalizeTickerSymbol(item.symbol)));
+        const noticeLimit = outputProfile === "full" ? 3 : 1;
+        const latestAgahCapture = capturedAgahPages
+          .map((page) => page.capturedAt)
+          .filter(Boolean)
+          .sort()
+          .at(-1) ?? null;
+        return {
+          ...batchBase,
+          sourceObservations: [
+            ...batchBase.sourceObservations,
+            {
+              source: "TSETMC MarketOverall",
+              receivedAt: nextMarketOverview.receivedAt,
+              sourceTimestamp: nextMarketOverview.sourceTimestampCandidate,
+              identityVerified: false,
+              status: nextMarketOverview.status,
+            },
+            ...batchCodalEvidence.map((item) => ({
+              source: "Codal " + item.symbol,
+              receivedAt: item.receivedAt,
+              sourceTimestamp: null,
+              identityVerified: false,
+              status: item.status + ": " + item.total + " notices",
+            })),
+            ...(capturedAgahPages.length ? [{
+              source: "Agah visible pages",
+              receivedAt: latestAgahCapture,
+              sourceTimestamp: null,
+              identityVerified: false,
+              status: "visible_pages_only_incomplete · " + capturedAgahPages.length + " pages",
+            }] : []),
+            ...(capturedInstrumentIntelligence ? [{
+              source: "TSETMC InsCode instrument intelligence",
+              receivedAt: capturedInstrumentIntelligence.receivedAt,
+              sourceTimestamp: capturedInstrumentIntelligence.quoteEvidence?.quote.sourceTimestampCandidate ?? null,
+              identityVerified: capturedInstrumentIntelligence.identityStatus === "matched",
+              status: capturedInstrumentIntelligence.status + " · " + capturedInstrumentIntelligence.identityStatus,
+            }] : []),
+          ],
+          marketFeatures: [
+            ...(batchBase.marketFeatures ?? []),
+            {
+              batch: { index: batchNumber, total: batchCount, size: batchItems.length, outputProfile },
+            },
+            {
+              marketOverview: {
+                status: nextMarketOverview.status,
+                receivedAt: nextMarketOverview.receivedAt,
+                sourceTimestampCandidate: nextMarketOverview.sourceTimestampCandidate,
+                freshness: nextMarketOverview.freshness,
+                indexLastValue: nextMarketOverview.indexLastValue,
+                indexChange: nextMarketOverview.indexChange,
+                equalWeightIndexLastValue: nextMarketOverview.equalWeightIndexLastValue,
+                marketValue: nextMarketOverview.marketValue,
+              },
+            },
+            {
+              codalCoverage: {
+                requested: batchItems.length,
+                scanned: batchCodalEvidence.filter((item) => item.status !== "skipped").length,
+                skipped: batchCodalEvidence.filter((item) => item.status === "skipped").length,
+              },
+              codalBySymbol: batchCodalEvidence.map((item) => ({
+                symbol: item.symbol,
+                status: item.status,
+                total: item.total,
+                notices: item.letters.slice(0, noticeLimit).map((letter) => ({
+                  tracingNo: letter.tracingNo,
+                  title: letter.title.slice(0, 100),
+                  sentAt: letter.sentAt,
+                  publishedAt: letter.publishedAt,
+                  letterCode: letter.letterCode,
+                  url: letter.url,
+                })),
+              })),
+            },
+            ...(capturedAgahPages.length ? [{
+              agahVisiblePageCollection: {
+                pageCount: capturedAgahPages.length,
+                coverage: "user_guided_visible_pages_only",
+                completeAccountScan: false,
+                portfolioAnalysis: agahPortfolioAnalysis,
+                pageTitles: capturedAgahPages.slice(0, 12).map((page) => page.title),
+              },
+            }] : []),
+            ...(capturedInstrumentIntelligence ? [{
+              instrumentIntelligence: {
+                status: capturedInstrumentIntelligence.status,
+                insCode: capturedInstrumentIntelligence.insCode,
+                identityStatus: capturedInstrumentIntelligence.identityStatus,
+                identity: capturedInstrumentIntelligence.identity,
+                identityChecks: capturedInstrumentIntelligence.identityChecks,
+                sourceStatus: capturedInstrumentIntelligence.sourceStatus,
+                quoteEvidence: capturedInstrumentIntelligence.quoteEvidence ? {
+                  quote: capturedInstrumentIntelligence.quoteEvidence.quote,
+                  orderBook: capturedInstrumentIntelligence.quoteEvidence.orderBook,
+                  history: capturedInstrumentIntelligence.quoteEvidence.history.candles.slice(-15),
+                  clientType: capturedInstrumentIntelligence.quoteEvidence.clientType,
+                } : null,
+                announcements: capturedInstrumentIntelligence.announcements.slice(0, noticeLimit),
+                messages: capturedInstrumentIntelligence.messages.slice(0, 5),
+                notes: capturedInstrumentIntelligence.notes,
+              },
+            }] : []),
+          ],
+          codalReports: batchCodalEvidence.map((item) => {
+            const globalIndex = nextCodalEvidence.findIndex((candidate) => candidate.symbol === item.symbol);
+            return {
+              symbol: item.symbol,
+              status: item.status,
+              totalNotices: item.total,
+              notices: item.letters.slice(0, noticeLimit).map((letter) => ({
+                tracingNo: letter.tracingNo,
+                title: letter.title.slice(0, 100),
+                sentAt: letter.sentAt,
+                publishedAt: letter.publishedAt,
+                letterCode: letter.letterCode,
+                url: letter.url,
+                hasAttachment: letter.hasAttachment,
+                hasHtml: letter.hasHtml,
+              })),
+              latestReportDetails: globalIndex < 6 ? item.details.slice(0, 1).map((detail) => ({
+                tracingNo: detail.letter.tracingNo,
+                reportTitle: detail.reportTitle,
+                periodMonths: detail.periodMonths,
+                periodEnd: detail.periodEnd,
+                audited: detail.audited,
+                unitNote: detail.unitNote,
+                tables: detail.tables.slice(0, 2).map((table) => ({
+                  title: table.title,
+                  rows: table.rows.slice(0, 4).map((row) => row.slice(0, 120)),
+                })),
+                text: detail.text?.slice(0, 250) ?? null,
+                truncated: detail.truncated,
+                status: detail.status,
+              })) : [],
+              detailNotIncludedInOfflineContext: globalIndex >= 6 && item.details.length > 0,
+              detailError: item.detailError,
+            };
+          }),
+          limitations: [
+            ...batchBase.limitations,
+            `MarketOverall: ${nextMarketOverview.status}; تازگی داده: ${nextMarketOverview.freshness}.`,
+            ...batchCodalEvidence.filter((item) => item.status !== "ok" || item.detailError).map((item) =>
+              `کدال ${item.symbol}: ${item.status}${item.error ? " · " + item.error : ""}${item.detailError ? " · جزئیات: " + item.detailError : ""}`
+            ),
+            ...(capturedAgahPages.length ? [
+              `آگاه: فقط ${capturedAgahPages.length} صفحه قابل مشاهده ثبت شده؛ پوشش کامل حساب تأیید نشده است.`,
+              ...agahPortfolioAnalysis.warnings,
+            ] : ["صفحه‌ای از آگاه ثبت نشده؛ تحلیل پرتفوی شخصی‌سازی‌شده در این گروه موجود نیست."]),
+            ...(capturedInstrumentIntelligence ? capturedInstrumentIntelligence.notes : ["پرونده اختصاصی InsCode هنوز دریافت نشده است."]),
+            "استنتاج آفلاین به گروه‌های حداکثر سه نمادی تقسیم شده است؛ شکست یک گروه باعث ساخت پاسخ ساختگی یا توقف گروه‌های دیگر نمی‌شود.",
+          ],
+        };
       };
       setReportText(deterministicReport);
 
