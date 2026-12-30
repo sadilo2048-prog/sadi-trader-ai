@@ -130,7 +130,7 @@ export async function downloadOfflineModel(
   }
 }
 
-/** Loads the model into RAM on demand; no model is loaded at app startup. */
+/** Loads the already-downloaded model into RAM. App startup invokes this automatically. */
 export async function loadOfflineModel(
   onProgress?: (progress: number) => void,
 ): Promise<void> {
@@ -169,21 +169,36 @@ export async function askOfflineAssistant(
 ): Promise<string> {
   if (!modelContext) throw new Error("مدل آفلاین بارگذاری نشده است.");
   if (inferenceInProgress) throw new Error("یک درخواست تحلیل آفلاین دیگر در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.");
+
   inferenceInProgress = true;
   const context = modelContext;
   const messages = buildMarketAssistantMessages(question, evidence);
   const promptChars = messages.reduce((total, message) => total + message.content.length, 0);
   const started = Date.now();
   let callbackTokenCount = 0;
+  let streamedText = "";
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
   lastInferenceDiagnostics = {
     status: "running", startedAt: new Date(started).toISOString(), elapsedMs: null,
     promptChars, callbackTokenCount: 0, promptTokenCount: null, generatedTokenCount: null,
     tokensPerSecond: null, resultTextChars: 0, resultContentChars: 0,
     contextFull: null, interrupted: null, stoppedEos: null, stoppedLimit: null, error: null,
   };
-  let streamedText = "";
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
   try {
+    // Preflight the evidence payload before generation. Never silently truncate financial evidence.
+    const tokenizedPrompt = await context.tokenize(
+      messages.map((message) => "<" + message.role + ">\n" + message.content).join("\n"),
+    );
+    const promptTokenCount = tokenizedPrompt.tokens.length;
+    const MAX_SAFE_PROMPT_TOKENS = 2800;
+    lastInferenceDiagnostics = { ...lastInferenceDiagnostics, promptTokenCount };
+    if (promptTokenCount > MAX_SAFE_PROMPT_TOKENS) {
+      throw new Error(
+        "حجم شواهد ورودی زیاد است (" + promptTokenCount + " توکن تخمینی؛ سقف امن " + MAX_SAFE_PROMPT_TOKENS + "). برای جلوگیری از حذف یا فشرده‌سازی خطرناک داده‌های مالی، تحلیل اجرا نشد. گزارش را برای تعداد کمتری نماد یا بازه کوتاه‌تری بسازید.",
+      );
+    }
+
     const completionPromise = context.completion({
       messages, n_predict: 512, temperature: 0.2, top_p: 0.85, top_k: 30,
       penalty_repeat: 1.08, enable_thinking: false,
@@ -193,6 +208,7 @@ export async function askOfflineAssistant(
       const token = typeof data.token === "string" ? data.token : "";
       if (token) { callbackTokenCount += 1; streamedText += token; onToken?.(token); }
     });
+
     const timeoutPromise = new Promise<never>((_, reject) => {
       timeoutHandle = setTimeout(async () => {
         try {
@@ -204,38 +220,48 @@ export async function askOfflineAssistant(
       }, OFFLINE_INFERENCE_TIMEOUT_MS);
     });
     const result = await Promise.race([completionPromise, timeoutPromise]);
-    // Prefer parser-filtered content so Qwen reasoning tokens are not surfaced as the answer.
-    const answer = (result.content || result.text || streamedText).trim();
+    const answer = (result.text || streamedText).trim();
     const elapsedMs = Date.now() - started;
-    const generatedTokenCount = Number.isFinite(result.tokens_predicted) ? result.tokens_predicted : null;
+    const generatedTokenCount = Number.isFinite(result.timings?.predicted_n)
+      ? result.timings.predicted_n
+      : null;
+    const measuredTokensPerSecond = Number.isFinite(result.timings?.predicted_per_second)
+      ? result.timings.predicted_per_second
+      : null;
     lastInferenceDiagnostics = {
       status: answer ? "success" : "empty_output",
       startedAt: new Date(started).toISOString(), elapsedMs, promptChars,
       callbackTokenCount,
-      promptTokenCount: Number.isFinite(result.tokens_evaluated) ? result.tokens_evaluated : null,
+      promptTokenCount: Number.isFinite(result.timings?.prompt_n)
+        ? result.timings.prompt_n
+        : promptTokenCount,
       generatedTokenCount,
-      tokensPerSecond: generatedTokenCount !== null && elapsedMs > 0
-        ? Number((generatedTokenCount / (elapsedMs / 1000)).toFixed(2))
-        : null,
-      resultTextChars: result.text?.length ?? 0, resultContentChars: result.content?.length ?? 0,
+      tokensPerSecond: measuredTokensPerSecond !== null
+        ? Number(measuredTokensPerSecond.toFixed(2))
+        : generatedTokenCount !== null && elapsedMs > 0
+          ? Number((generatedTokenCount / (elapsedMs / 1000)).toFixed(2))
+          : null,
+      resultTextChars: result.text?.length ?? 0, resultContentChars: 0,
       contextFull: result.context_full, interrupted: result.interrupted,
-      stoppedEos: result.stopped_eos, stoppedLimit: result.stopped_limit,
-      error: answer ? null : "موتور completion اجرا شد اما content/text/callback خروجی قابل‌نمایش نداشت.",
+      stoppedEos: null, stoppedLimit: null,
+      error: answer ? null : "موتور completion اجرا شد اما text/callback خروجی قابل‌نمایش نداشت.",
     };
     if (!answer) {
-      throw new Error(`استنتاج اجرا شد اما پاسخ خالی بود؛ callback=${callbackTokenCount}، tokens_predicted=${result.tokens_predicted ?? "نامشخص"}، context_full=${result.context_full}، interrupted=${result.interrupted}، stopped_eos=${result.stopped_eos}، stopped_limit=${result.stopped_limit}.`);
+      throw new Error("استنتاج اجرا شد اما پاسخ خالی بود؛ callback=" + callbackTokenCount + "، tokens_predicted=" + (generatedTokenCount ?? "نامشخص") + "، context_full=" + result.context_full + "، interrupted=" + result.interrupted + ".");
     }
     return answer;
   } catch (error) {
     const message = error instanceof Error ? error.message : "خطای نامشخص در موتور llama.cpp.";
-    lastInferenceDiagnostics = { ...lastInferenceDiagnostics, status: "error", elapsedMs: Date.now() - started, callbackTokenCount, error: message };
+    lastInferenceDiagnostics = {
+      ...lastInferenceDiagnostics, status: "error", elapsedMs: Date.now() - started,
+      callbackTokenCount, error: message,
+    };
     throw error;
   } finally {
     if (timeoutHandle !== null) clearTimeout(timeoutHandle);
     inferenceInProgress = false;
   }
 }
-
 export async function unloadOfflineModel(): Promise<void> {
   if (inferenceInProgress) {
     throw new Error("تا پایان تحلیل جاری نمی‌توان حافظه مدل را آزاد کرد.");
