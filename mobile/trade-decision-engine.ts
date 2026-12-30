@@ -52,7 +52,7 @@ const HORIZON_MAX_AGE_SECONDS = {
 
 function explicitTimestampMs(value: string | null | undefined): number | null {
   if (typeof value !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value.trim())) return null;
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value.trim())) return null;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return null;
   const date = value.slice(0, 10).split("-").map(Number);
