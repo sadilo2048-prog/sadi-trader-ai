@@ -76,6 +76,20 @@ function canonicalSource(value: string): string | null {
   return null;
 }
 
+
+function hasExpectedCadence(rows: TradeAnalysisInput["candles"]["1m"], expectedSeconds: number): boolean {
+  if (!rows || rows.length < 30) return false;
+  const timestamps = rows.map((row) => explicitTimestampMs(row.timestamp));
+  if (timestamps.some((value) => value === null)) return false;
+  const ordered = [...new Set(timestamps as number[])].sort((a, b) => a - b);
+  if (ordered.length < 30) return false;
+  const intervals = ordered.slice(1).map((value, index) => (value - ordered[index]) / 1000)
+    .filter((value) => value > 0).sort((a, b) => a - b);
+  if (!intervals.length) return false;
+  const median = intervals[Math.floor(intervals.length / 2)];
+  return median >= expectedSeconds * 0.5 && median <= expectedSeconds * 1.5;
+}
+
 function finitePositive(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
@@ -133,6 +147,18 @@ export function decideTrade(input: TradeDecisionInput): TradeDecision {
   const candleSets = analysis.horizon === "intraday_1_2d"
     ? [analysis.candles["1m"], analysis.candles["5m"], analysis.candles["15m"]]
     : [analysis.candles["1d"]];
+  if (analysis.horizon === "intraday_1_2d") {
+    const expected = [
+      { label: "۱ دقیقه‌ای", rows: analysis.candles["1m"], seconds: 60 },
+      { label: "۵ دقیقه‌ای", rows: analysis.candles["5m"], seconds: 300 },
+      { label: "۱۵ دقیقه‌ای", rows: analysis.candles["15m"], seconds: 900 },
+    ];
+    expected.forEach((item) => {
+      if (!hasExpectedCadence(item.rows, item.seconds)) {
+        blockers.push(`توالی زمانی کندل‌های ${item.label} با بازه واقعی آن تطبیق ندارد.`);
+      }
+    });
+  }
   const candleRows = candleSets.flatMap((rows) => rows ?? []);
   if (candleRows.some((candle) => {
     const time = explicitTimestampMs(candle.timestamp);
