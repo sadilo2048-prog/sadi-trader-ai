@@ -44,6 +44,8 @@ on:
       - "mobile/market-features.ts"
       - "mobile/position-management.ts"
       - "mobile/trade-analysis.ts"
+      - "mobile/trade-decision-engine.ts"
+      - "mobile/trade-decision-engine.test.ts"
       - "mobile/ai-assistant-prompt.ts"
       - ".github/workflows/build-android-apk.yml"
 
@@ -101,6 +103,7 @@ jobs:
           node /tmp/sadi-mobile-tests/market-intelligence-sources.test.js
           node /tmp/sadi-mobile-tests/fmli-monitor.test.js
           node /tmp/sadi-mobile-tests/unified-watchlist.test.js
+          node /tmp/sadi-mobile-tests/trade-decision-engine.test.js
 
       - name: Embed immutable build identity in the APK
         working-directory: mobile
