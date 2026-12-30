@@ -69,6 +69,13 @@ function isFresh(value: string | null | undefined, nowMs: number, maxAgeSeconds:
   return age >= 0 && age <= maxAgeSeconds;
 }
 
+function canonicalSource(value: string): string | null {
+  const key = value.trim().toLowerCase().replace(/[ _-]+/g, "");
+  if (key === "tsetmc" || key === "tsetmcpubl iccdn".replace(/ /g, "")) return "tsetmc";
+  if (key === "tse" || key === "tehranstockexchange") return "tse";
+  return null;
+}
+
 function finitePositive(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
@@ -91,18 +98,19 @@ export function decideTrade(input: TradeDecisionInput): TradeDecision {
   );
   const blockers: string[] = [];
   const quotes = analysis.quotes;
-  const sourceIds = new Set(quotes.map((quote) => quote.source.trim().toLowerCase()).filter(Boolean));
-  const quoteTimes = quotes.map((quote) => explicitTimestampMs(quote.sourceTimestamp));
-  const validQuoteTimes = quoteTimes.filter((value): value is number => value !== null);
   const quoteFresh = quotes.filter((quote) =>
     quote.isin !== null && quote.isin === analysis.isin &&
     finitePositive(quote.price) && isFresh(quote.sourceTimestamp, analysis.nowMs, maxAge),
   );
+  const sourceIds = new Set(quoteFresh.map((quote) => canonicalSource(quote.source)).filter((value): value is string => value !== null));
+  const freshQuoteTimes = quoteFresh.map((quote) => explicitTimestampMs(quote.sourceTimestamp))
+    .filter((value): value is number => value !== null);
 
+  if (!Number.isFinite(analysis.nowMs)) blockers.push("زمان مرجع تحلیل نامعتبر است.");
   if (!evidence.identityVerified || !evidence.instrumentId) blockers.push("هویت یکتای ابزار تأیید نشده است.");
   if (!analysis.isin) blockers.push("ISIN ابزار در داده تحلیل موجود نیست.");
-  if (sourceIds.size < 2 || quoteFresh.length < 2) blockers.push("حداقل دو منبع مستقل با قیمت، ISIN و timestamp تازه لازم است.");
-  if (validQuoteTimes.length >= 2 && Math.max(...validQuoteTimes) - Math.min(...validQuoteTimes) > 60_000) {
+  if (sourceIds.size < 2 || quoteFresh.length < 2) blockers.push("حداقل دو منبع مستقلِ تأییدشده (TSETMC و TSE) با قیمت، ISIN و timestamp تازه لازم است.");
+  if (freshQuoteTimes.length >= 2 && Math.max(...freshQuoteTimes) - Math.min(...freshQuoteTimes) > 60_000) {
     blockers.push("زمان دو منبع قیمت بیش از ۶۰ ثانیه اختلاف دارد.");
   }
   if (!evidence.sessionOpenConfirmed) blockers.push("باز بودن جلسه معاملاتی از منبع معتبر تأیید نشده است.");
