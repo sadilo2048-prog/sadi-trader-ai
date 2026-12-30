@@ -49,14 +49,23 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
           tables.push(rows);
           if (tables.length >= ${maxTables}) break;
         }
-        const links = Array.from(document.querySelectorAll("a[href]"))
+        // Read visible navigation targets only; never click controls or submit forms.
+        const linkSelector = [
+          "a[href]", "[role='link'][href]", "[data-href]", "[data-url]", "[routerlink]"
+        ].join(",");
+        const links = Array.from(document.querySelectorAll(linkSelector))
           .filter(visible)
-          .map((anchor) => ({
-            href: String(anchor.href || ""),
-            label: clean(anchor.innerText || anchor.getAttribute("aria-label") || anchor.textContent).slice(0, 120)
-          }))
+          .map((element) => {
+            const raw = element.getAttribute("href") || element.getAttribute("data-href") ||
+              element.getAttribute("data-url") || element.getAttribute("routerlink") || "";
+            let href = "";
+            try { href = new URL(raw, location.href).toString(); } catch (_) {}
+            return { href, label: clean(element.innerText || element.getAttribute("aria-label") ||
+              element.getAttribute("title") || element.textContent).slice(0, 120) };
+          })
           .filter((link) => link.href.startsWith("https://") && link.label)
-          .slice(0, 250);
+          .filter((link, index, all) => all.findIndex((item) => item.href === link.href) === index)
+          .slice(0, 400);
         const payload = {
           type: "SADI_AGAH_VISIBLE_PAGE",
           title: clean(document.title),
