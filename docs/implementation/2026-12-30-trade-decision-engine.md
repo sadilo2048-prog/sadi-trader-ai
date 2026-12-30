@@ -29,3 +29,10 @@ This is decision support only. No broker order is submitted, edited or cancelled
 ## Verification
 
 The dedicated tests cover a qualified BUY, stale timestamps, timezone-free timestamps, cross-instrument evidence, closed/unverified session, missing flow, bearish flow and conflicting source prices.
+
+
+## Additional identity hardening — 2026-12-30
+
+- The deterministic trade decision gate now requires an explicit `instrumentIsin` from the identity adapter and checks it equals the ISIN attached to both price quotes.
+- A boolean identity attestation or matching internal instrument ID alone is not sufficient; missing or mismatched instrument-to-ISIN linkage returns WAIT.
+- Regression tests cover both absent and mismatched ISIN linkage.
