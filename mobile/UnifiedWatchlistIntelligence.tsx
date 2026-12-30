@@ -31,8 +31,8 @@ import {
   assessWatchlistSymbolQuality,
   buildUnifiedWatchlistEvidence,
   buildUnifiedWatchlistReport,
+  chunkUnifiedWatchlistItems,
   getUnifiedOutputProfile,
-  UNIFIED_AI_BATCH_SIZE,
 } from "./unified-watchlist";
 
 const SNAPSHOT_CACHE_KEY = "sadi.trader.ai.unified.snapshot.v1";
@@ -360,14 +360,15 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       let aiBatchCount = 0;
       let aiBatchFailures = 0;
       if (currentModelStatus.loaded) {
-        aiBatchCount = Math.ceil(nextItems.length / UNIFIED_AI_BATCH_SIZE);
+        const aiBatches = chunkUnifiedWatchlistItems(nextItems);
+        aiBatchCount = aiBatches.length;
         const answerParts: string[] = [];
         const batchErrors: string[] = [];
         setOfflineAnswer("");
-        for (let offset = 0; offset < nextItems.length; offset += UNIFIED_AI_BATCH_SIZE) {
+        for (let batchIndex = 0; batchIndex < aiBatches.length; batchIndex += 1) {
           if (!mountedRef.current) break;
-          const batchNumber = Math.floor(offset / UNIFIED_AI_BATCH_SIZE) + 1;
-          const batchItems = nextItems.slice(offset, offset + UNIFIED_AI_BATCH_SIZE);
+          const batchNumber = batchIndex + 1;
+          const batchItems = aiBatches[batchIndex];
           const evidence = buildBatchEvidence(batchItems, batchNumber, aiBatchCount);
           const batchSymbols = batchItems.map((item) => item.symbol).join("، ");
           setAnalysisStatus(`تحلیل آفلاین گروه ${batchNumber} از ${aiBatchCount}: ${batchSymbols}`);
