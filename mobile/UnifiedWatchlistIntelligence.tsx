@@ -15,6 +15,7 @@ import type { AssistantEvidence } from "./ai-assistant-prompt";
 import type { AgahPageSnapshot } from "./agah-data";
 import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
 import type { InstrumentIntelligence } from "./instrument-intelligence";
+import { buildOrderFlowReport, type OrderFlowSnapshot } from "./order-flow";
 import { buildOpportunityResearch } from "./opportunity-engine";
 import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
@@ -45,6 +46,7 @@ type Props = {
   onSnapshot: (snapshot: MarketSnapshot) => void;
   agahPages?: AgahPageSnapshot[];
   instrumentIntelligence?: InstrumentIntelligence | null;
+  orderFlowSnapshots?: OrderFlowSnapshot[];
 };
 
 function withCachedSnapshot(cached: MarketSnapshot, networkError: string): MarketSnapshot {
@@ -60,12 +62,13 @@ function withCachedSnapshot(cached: MarketSnapshot, networkError: string): Marke
   };
 }
 
-export default function UnifiedWatchlistIntelligence({ watchlist, histories, onSnapshot, agahPages = [], instrumentIntelligence = null }: Props) {
+export default function UnifiedWatchlistIntelligence({ watchlist, histories, onSnapshot, agahPages = [], instrumentIntelligence = null, orderFlowSnapshots = [] }: Props) {
   const watchlistRef = useRef(watchlist);
   const historiesRef = useRef(histories);
   const onSnapshotRef = useRef(onSnapshot);
   const agahPagesRef = useRef(agahPages);
   const instrumentIntelligenceRef = useRef(instrumentIntelligence);
+  const orderFlowRef = useRef(orderFlowSnapshots);
   const runningRef = useRef(false);
   const pendingRunRef = useRef(false);
   const mountedRef = useRef(true);
@@ -88,11 +91,13 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   onSnapshotRef.current = onSnapshot;
   agahPagesRef.current = agahPages;
   instrumentIntelligenceRef.current = instrumentIntelligence;
+  orderFlowRef.current = orderFlowSnapshots;
 
   const runAnalysis = useCallback(async () => {
     const symbols = watchlistRef.current;
     const capturedAgahPages = agahPagesRef.current;
     const capturedInstrumentIntelligence = instrumentIntelligenceRef.current;
+    const capturedOrderFlowSnapshots = orderFlowRef.current;
     const agahPortfolioAnalysis = analyzeAgahPortfolio(capturedAgahPages);
     const agahPortfolioSummary = buildAgahPortfolioSummary(agahPortfolioAnalysis);
     if (runningRef.current) { pendingRunRef.current = true; return; }
@@ -161,6 +166,9 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
           : "هنوز صفحه‌ای از آگاه ثبت نشده است؛ پوشش پرتفوی موجود نیست.",
         "پوشش آگاه فقط از صفحات قابل مشاهده و ثبت‌شده است؛ اسکن کامل حساب محسوب نمی‌شود.",
         "",
+        "Order flow · عمق بازار آگاه:",
+        buildOrderFlowReport(capturedOrderFlowSnapshots),
+        "",
         "TSETMC InsCode intelligence:",
         capturedInstrumentIntelligence
           ? `${capturedInstrumentIntelligence.requestedSymbol} · InsCode ${capturedInstrumentIntelligence.insCode} · هویت ${capturedInstrumentIntelligence.identityStatus} · وضعیت ${capturedInstrumentIntelligence.status} · اطلاعیه ${capturedInstrumentIntelligence.announcements.length} · پیام ناظر ${capturedInstrumentIntelligence.messages.length}`
@@ -177,6 +185,9 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
         const batchInstrumentIntelligence = capturedInstrumentIntelligence && batchSymbols.has(normalizeTickerSymbol(capturedInstrumentIntelligence.requestedSymbol))
           ? capturedInstrumentIntelligence
           : null;
+        const batchOrderFlowSnapshots = capturedOrderFlowSnapshots
+          .filter((item) => batchSymbols.has(normalizeTickerSymbol(item.symbol)))
+          .slice(-6);
         const noticeLimit = outputProfile === "full" ? 3 : 1;
         const agahCaptureTimes = capturedAgahPages.map((page) => page.capturedAt).filter(Boolean).sort();
         const latestAgahCapture = agahCaptureTimes.length ? agahCaptureTimes[agahCaptureTimes.length - 1] : null;
@@ -205,6 +216,13 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               identityVerified: false,
               status: "visible_pages_only_incomplete · " + capturedAgahPages.length + " pages",
             }] : []),
+            ...batchOrderFlowSnapshots.map((item) => ({
+              source: "Agah order book " + item.symbol,
+              receivedAt: item.capturedAt,
+              sourceTimestamp: null,
+              identityVerified: Boolean(item.instrumentId),
+              status: "visible_depth_capture_only · " + item.levels.length + " levels · side heuristic",
+            })),
             ...(batchInstrumentIntelligence ? [{
               source: "TSETMC InsCode instrument intelligence",
               receivedAt: batchInstrumentIntelligence.receivedAt,
@@ -258,6 +276,18 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
                 portfolioAnalysis: agahPortfolioAnalysis,
                 pageTitles: capturedAgahPages.slice(0, 12).map((page) => page.title),
               },
+            }] : []),
+            ...(batchOrderFlowSnapshots.length ? [{
+              agahOrderFlow: batchOrderFlowSnapshots.map((item) => ({
+                symbol: item.symbol,
+                instrumentId: item.instrumentId,
+                capturedAt: item.capturedAt,
+                lastTrade: item.lastTrade,
+                sideInference: item.sideInference,
+                levels: item.levels.slice(0, 20),
+                warnings: item.warnings,
+              })),
+              limitations: ["سمت سفارش‌ها تخمینی است؛ ناپدیدشدن سطح به معنی لغو یا اجرای قطعی نیست. زمان گوشی timestamp منبع نیست."],
             }] : []),
             ...(batchInstrumentIntelligence ? [{
               instrumentIntelligence: {
@@ -325,6 +355,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
               `آگاه: فقط ${capturedAgahPages.length} صفحه قابل مشاهده ثبت شده؛ پوشش کامل حساب تأیید نشده است.`,
               ...agahPortfolioAnalysis.warnings,
             ] : ["صفحه‌ای از آگاه ثبت نشده؛ تحلیل پرتفوی شخصی‌سازی‌شده در این گروه موجود نیست."]),
+            ...(batchOrderFlowSnapshots.length ? ["عمق بازار آگاه فقط از snapshotهای قابل مشاهده و زمان دریافت گوشی است؛ طبقه‌بندی سمت سفارش‌ها تخمینی و ناپدیدشدن سطح غیرقطعی است."] : ["برای نمادهای این گروه snapshot عمق بازار آگاه موجود نیست."]),
             ...(batchInstrumentIntelligence ? batchInstrumentIntelligence.notes : capturedInstrumentIntelligence
               ? ["پرونده InsCode مربوط به نماد دیگری است و به این گروه اعمال نشد."]
               : ["پرونده اختصاصی InsCode هنوز دریافت نشده است."]),
@@ -452,6 +483,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
 
   const watchlistKey = watchlist.map(normalizeTickerSymbol).join("|");
   const agahContextKey = agahPages.map((page) => page.url + ":" + page.capturedAt).join("|");
+  const orderFlowContextKey = orderFlowSnapshots.map((item) => item.id).join("|");
   const instrumentContextKey = instrumentIntelligence
     ? instrumentIntelligence.insCode + ":" + instrumentIntelligence.receivedAt + ":" + instrumentIntelligence.status
     : "";
@@ -471,7 +503,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
       clearInterval(timer);
       subscription.remove();
     };
-  }, [runAnalysis, watchlistKey, agahContextKey, instrumentContextKey]);
+  }, [runAnalysis, watchlistKey, agahContextKey, instrumentContextKey, orderFlowContextKey]);
 
   const activateModel = async () => {
     if (modelBusy) return;

@@ -4,6 +4,8 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import * as Clipboard from "expo-clipboard";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { buildAgahExtractionScript } from "./agah-dom-extractor";
+import OrderFlowPanel from "./OrderFlowPanel";
+import type { OrderFlowSnapshot } from "./order-flow";
 import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
 import {
   buildAgahShortReport,
@@ -15,6 +17,8 @@ import {
 type Props = {
   initialPages: AgahPageSnapshot[];
   onPageRead: (pages: AgahPageSnapshot[]) => void;
+  onSnapshotCaptured?: (page: AgahPageSnapshot) => void;
+  orderFlowSnapshots?: OrderFlowSnapshot[];
   onAnalyze: (question: string, pages: AgahPageSnapshot[]) => void;
   canAnalyze: boolean;
   analysisBusy: boolean;
@@ -77,7 +81,7 @@ function isAgahUrl(rawUrl: string): boolean {
   }
 }
 
-export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
+export default function AgahBrowser({ initialPages, onPageRead, onSnapshotCaptured, orderFlowSnapshots = [], onAnalyze, canAnalyze, analysisBusy, analysisResult, onClear }: Props) {
   const { height: windowHeight } = useWindowDimensions();
   const webView = useRef<WebView>(null);
   const [navigation, setNavigation] = useState<WebViewNavigation | null>(null);
@@ -299,6 +303,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
         }
         return;
       }
+      onSnapshotCaptured?.(next);
       const updatedPages = upsertAgahSnapshot(pages, next);
       setPages(updatedPages);
       onPageRead(updatedPages);
@@ -484,6 +489,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
         </View>
         <Text style={styles.hint}>پس از ورود به حساب، یک‌بار «شروع پیمایش خودکار» را بزن. برنامه پیوندهای داخلی قابل‌دسترسی را بررسی می‌کند؛ مسیرهای ثبت سفارش، خریدوفروش، لغو، انتقال وجه و خروج از حساب مسدودند. محدودیت سایت یا صفحات بارگذاری پویا ممکن است پوشش را ناقص کند.</Text>
         {pages.length > 0 ? <View style={styles.portfolioSummaryBox}><Text style={styles.portfolioSummaryText}>{portfolioSummary}</Text></View> : null}
+        <OrderFlowPanel snapshots={orderFlowSnapshots} />
         {pages.length > 0 ? (
           <>
             <View style={styles.copyActions}>
