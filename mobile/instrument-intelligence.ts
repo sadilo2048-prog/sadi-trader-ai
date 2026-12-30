@@ -205,7 +205,7 @@ export async function fetchInstrumentIntelligence(
   const status: InstrumentIntelligence["status"] = identityStatus === "mismatch"
     ? "blocked"
     : !anySource ? "unavailable"
-      : identityStatus === "matched" && info && quoteEvidence?.quote.status === "reachable" ? "ready" : "partial";
+      : identityStatus === "matched" && info && quoteEvidence?.status === "ready" ? "ready" : "partial";
   return {
     status,
     insCode,
