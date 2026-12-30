@@ -44,6 +44,7 @@ export type OpportunityResearchItem = {
     status: "blocked";
     score: null;
     missing: string[];
+    coverage: EvidenceCoverage;
     readiness: ReadinessAssessment;
   };
 };
@@ -123,7 +124,13 @@ export function buildOpportunityResearch(
         confidence: "insufficient", evidenceCoveragePct: 0, components: [],
         reasons: ["چند ردیف با نماد یکسان پیدا شد؛ برای جلوگیری از ترکیب ابزارها رتبه محاسبه نشد."],
         limitations: ["هویت ابزار مبهم است."],
-        tradeAssessment: { status: "blocked", score: null, missing: missingTradeEvidence, readiness: notEvaluableReadiness() },
+        tradeAssessment: {
+          status: "blocked",
+          score: null,
+          missing: missingTradeEvidence,
+          coverage: { required: 5, available: 0, missing: 5, stale: 0, invalid: 0, conflicting: 0 },
+          readiness: notEvaluableReadiness(),
+        },
       };
     }
     if (!row) {
@@ -238,7 +245,8 @@ export function buildOpportunityResearch(
       tradeAssessment: {
         status: "blocked",
         score: null,
-        missing: [...(readinessEvidence.missingEvidenceDomains ?? []), ...readiness.blockers],
+        missing: readinessEvidence.missingEvidenceDomains ?? [],
+        coverage: readinessEvidence.coverage,
         readiness,
       },
     };
@@ -271,6 +279,7 @@ export function buildOpportunityResearchReport(items: OpportunityResearchItem[],
     });
     item.reasons.forEach((reason) => lines.push(`دلیل رتبه: ${reason}`));
     lines.push(`آمادگی بررسی: ${item.tradeAssessment.readiness.state}`);
+    lines.push(`پوشش شواهد الزامی: ${item.tradeAssessment.coverage.available}/${item.tradeAssessment.coverage.required} · مفقود: ${item.tradeAssessment.coverage.missing} · قدیمی: ${item.tradeAssessment.coverage.stale} · نامعتبر: ${item.tradeAssessment.coverage.invalid} · متعارض: ${item.tradeAssessment.coverage.conflicting}`);
     item.tradeAssessment.readiness.blockers.forEach((blocker) => lines.push(`مانع آمادگی بررسی: ${blocker}`));
     item.tradeAssessment.missing.forEach((missing) => lines.push(`شاهد معاملاتی مفقود: ${missing}`));
     item.limitations.forEach((note) => lines.push(`محدودیت: ${note}`));
