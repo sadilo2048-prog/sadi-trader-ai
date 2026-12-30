@@ -139,7 +139,13 @@ export function buildOpportunityResearch(
         confidence: "insufficient", evidenceCoveragePct: 0, components: [],
         reasons: ["نماد در snapshot فعلی پیدا نشد."],
         limitations: ["هیچ داده قیمت یا فعالیت قابل استفاده‌ای برای این نماد وجود ندارد."],
-        tradeAssessment: { status: "blocked", score: null, missing: missingTradeEvidence, readiness: notEvaluableReadiness() },
+        tradeAssessment: {
+          status: "blocked",
+          score: null,
+          missing: missingTradeEvidence,
+          coverage: { required: 5, available: 0, missing: 5, stale: 0, invalid: 0, conflicting: 0 },
+          readiness: notEvaluableReadiness(),
+        },
       };
     }
 
