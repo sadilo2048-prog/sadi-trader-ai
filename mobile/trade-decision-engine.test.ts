@@ -9,11 +9,11 @@ function assert(condition: boolean, message: string): asserts condition {
 const nowMs = Date.parse("2026-12-30T09:30:00.000Z");
 const fresh = "2026-12-30T09:29:30.000Z";
 const instrumentId = "INS-1001";
-function candles(): Candle[] {
+function candles(intervalMs = 60_000): Candle[] {
   return Array.from({ length: 40 }, (_, index) => {
     const close = 109.5 + (index % 5) * 0.12;
     return {
-      timestamp: new Date(nowMs - (39 - index) * 60_000).toISOString(),
+      timestamp: new Date(nowMs - (39 - index) * intervalMs).toISOString(),
       open: close - 0.08,
       high: close + 1.2,
       low: close - 0.45,
@@ -23,7 +23,7 @@ function candles(): Candle[] {
   });
 }
 function fixture(): TradeDecisionInput {
-  const rows = candles();
+  const oneMinute = candles(60_000);\n  const fiveMinute = candles(5 * 60_000);\n  const fifteenMinute = candles(15 * 60_000);\n  const rows = oneMinute;
   const current = rows[rows.length - 1].close;
   return {
     analysis: {
@@ -35,7 +35,7 @@ function fixture(): TradeDecisionInput {
         { source: "TSETMC", isin: "ISIN-1001", price: current, sourceTimestamp: fresh },
         { source: "TSE", isin: "ISIN-1001", price: current * 1.001, sourceTimestamp: fresh },
       ],
-      candles: { "1m": rows, "5m": rows, "15m": rows },
+      candles: { "1m": oneMinute, "5m": fiveMinute, "15m": fifteenMinute },
       adjustedDailyHistoryVerified: false,
       orderBook: { bestBid: current - 0.05, bestAsk: current + 0.05, bidDepth: 12000, askDepth: 9000 },
       turnover: 2_000_000_000,
@@ -121,5 +121,10 @@ assert(decideTrade(futureFlow).action === "WAIT", "future flow timestamps must b
 const invalidCandleTime = fixture();
 invalidCandleTime.analysis.candles["5m"]![0].timestamp = "2026-12-30T09:00:00";
 assert(decideTrade(invalidCandleTime).action === "WAIT", "timezone-free candle timestamps must block a decision");
+
+
+const wrongCadence = fixture();
+wrongCadence.analysis.candles["5m"] = candles(60_000);
+assert(decideTrade(wrongCadence).action === "WAIT", "1-minute bars must not be accepted as 5-minute candles");
 
 console.log("Trade decision engine tests passed");
