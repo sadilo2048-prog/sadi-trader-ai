@@ -97,7 +97,8 @@ function normalizeQuote(payload:unknown,code:string):TsetmcQuote{
  const row=payload&&typeof payload==="object"?(payload as Record<string,unknown>).closingPriceInfo:null;
  if(!row||typeof row!=="object")return emptyQuote(code,"schema_unrecognized");
  const r=row as Record<string,unknown>;
- const returned=String(r.insCode??"").trim()||null;
+ const rawReturned=String(r.insCode??"").trim();
+ const returned=!rawReturned||rawReturned==="0"?null:rawReturned;
  const identityStatus=returned===null?"not_echoed":returned===code?"matched":"mismatch";
  const time=timestampCandidate(r);
  return{
