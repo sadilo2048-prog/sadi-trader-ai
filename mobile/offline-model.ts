@@ -12,13 +12,17 @@ export const OFFLINE_MODEL = {
   license: "Apache-2.0",
 } as const;
 
+export const OFFLINE_INFERENCE_TIMEOUT_MS = 180_000;
+
 export type OfflineInferenceDiagnostics = {
   status: "not_run" | "running" | "success" | "empty_output" | "error";
   startedAt: string | null;
   elapsedMs: number | null;
   promptChars: number;
   callbackTokenCount: number;
+  promptTokenCount: number | null;
   generatedTokenCount: number | null;
+  tokensPerSecond: number | null;
   resultTextChars: number;
   resultContentChars: number;
   contextFull: boolean | null;
@@ -30,8 +34,9 @@ export type OfflineInferenceDiagnostics = {
 
 let lastInferenceDiagnostics: OfflineInferenceDiagnostics = {
   status: "not_run", startedAt: null, elapsedMs: null, promptChars: 0,
-  callbackTokenCount: 0, generatedTokenCount: null, resultTextChars: 0,
-  resultContentChars: 0, contextFull: null, interrupted: null,
+  callbackTokenCount: 0, promptTokenCount: null, generatedTokenCount: null,
+  tokensPerSecond: null, resultTextChars: 0, resultContentChars: 0,
+  contextFull: null, interrupted: null,
   stoppedEos: null, stoppedLimit: null, error: null,
 };
 
@@ -50,6 +55,7 @@ export type OfflineModelStatus = {
 let modelContext: LlamaContext | null = null;
 let loadingPromise: Promise<void> | null = null;
 let downloadPromise: Promise<string> | null = null;
+let inferenceInProgress = false;
 
 function modelUri(): string {
   const root = FileSystem.documentDirectory;
@@ -162,19 +168,23 @@ export async function askOfflineAssistant(
   onToken?: (token: string) => void,
 ): Promise<string> {
   if (!modelContext) throw new Error("مدل آفلاین بارگذاری نشده است.");
+  if (inferenceInProgress) throw new Error("یک درخواست تحلیل آفلاین دیگر در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.");
+  inferenceInProgress = true;
+  const context = modelContext;
   const messages = buildMarketAssistantMessages(question, evidence);
   const promptChars = messages.reduce((total, message) => total + message.content.length, 0);
   const started = Date.now();
   let callbackTokenCount = 0;
   lastInferenceDiagnostics = {
     status: "running", startedAt: new Date(started).toISOString(), elapsedMs: null,
-    promptChars, callbackTokenCount: 0, generatedTokenCount: null, resultTextChars: 0,
-    resultContentChars: 0, contextFull: null, interrupted: null, stoppedEos: null,
-    stoppedLimit: null, error: null,
+    promptChars, callbackTokenCount: 0, promptTokenCount: null, generatedTokenCount: null,
+    tokensPerSecond: null, resultTextChars: 0, resultContentChars: 0,
+    contextFull: null, interrupted: null, stoppedEos: null, stoppedLimit: null, error: null,
   };
   let streamedText = "";
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
   try {
-    const result = await modelContext.completion({
+    const completionPromise = context.completion({
       messages, n_predict: 512, temperature: 0.2, top_p: 0.85, top_k: 30,
       penalty_repeat: 1.08, enable_thinking: false,
       chat_template_kwargs: { enable_thinking: false }, reasoning_format: "none",
@@ -183,13 +193,30 @@ export async function askOfflineAssistant(
       const token = typeof data.token === "string" ? data.token : "";
       if (token) { callbackTokenCount += 1; streamedText += token; onToken?.(token); }
     });
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(async () => {
+        try {
+          await context.stopCompletion();
+        } catch {
+          // Keep the timeout as the primary diagnostic if native stop also fails.
+        }
+        reject(new Error("تحلیل آفلاین پس از ۱۸۰ ثانیه متوقف شد. گزارش محاسباتی و داده‌های اصلی حفظ شده‌اند؛ ورودی را کوتاه‌تر کنید یا دوباره تلاش کنید."));
+      }, OFFLINE_INFERENCE_TIMEOUT_MS);
+    });
+    const result = await Promise.race([completionPromise, timeoutPromise]);
     // Prefer parser-filtered content so Qwen reasoning tokens are not surfaced as the answer.
     const answer = (result.content || result.text || streamedText).trim();
+    const elapsedMs = Date.now() - started;
+    const generatedTokenCount = Number.isFinite(result.tokens_predicted) ? result.tokens_predicted : null;
     lastInferenceDiagnostics = {
       status: answer ? "success" : "empty_output",
-      startedAt: new Date(started).toISOString(), elapsedMs: Date.now() - started, promptChars,
+      startedAt: new Date(started).toISOString(), elapsedMs, promptChars,
       callbackTokenCount,
-      generatedTokenCount: Number.isFinite(result.tokens_predicted) ? result.tokens_predicted : null,
+      promptTokenCount: Number.isFinite(result.tokens_evaluated) ? result.tokens_evaluated : null,
+      generatedTokenCount,
+      tokensPerSecond: generatedTokenCount !== null && elapsedMs > 0
+        ? Number((generatedTokenCount / (elapsedMs / 1000)).toFixed(2))
+        : null,
       resultTextChars: result.text?.length ?? 0, resultContentChars: result.content?.length ?? 0,
       contextFull: result.context_full, interrupted: result.interrupted,
       stoppedEos: result.stopped_eos, stoppedLimit: result.stopped_limit,
@@ -203,9 +230,16 @@ export async function askOfflineAssistant(
     const message = error instanceof Error ? error.message : "خطای نامشخص در موتور llama.cpp.";
     lastInferenceDiagnostics = { ...lastInferenceDiagnostics, status: "error", elapsedMs: Date.now() - started, callbackTokenCount, error: message };
     throw error;
+  } finally {
+    if (timeoutHandle !== null) clearTimeout(timeoutHandle);
+    inferenceInProgress = false;
   }
 }
+
 export async function unloadOfflineModel(): Promise<void> {
+  if (inferenceInProgress) {
+    throw new Error("تا پایان تحلیل جاری نمی‌توان حافظه مدل را آزاد کرد.");
+  }
   if (!modelContext) return;
   const current = modelContext;
   modelContext = null;
