@@ -20,6 +20,9 @@ async function run(){
  const mismatch=new TsetmcClient({minIntervalMs:0,fetcher:async(url)=>new Response(JSON.stringify(url.includes("GetClosingPriceInfo")?{closingPriceInfo:{insCode:"999"}}:url.includes("BestLimits")?{bestLimits:[]} :url.includes("GetClosingPriceDailyList")?{closingPriceDaily:[]}:{clientType:{}}),{status:200})});
  const bad=await mismatch.fetchEvidence("12345");
  assert(bad.status==="blocked"&&bad.quote.identityStatus==="mismatch","mismatched identity must block evidence");
+ const sentinel=new TsetmcClient({minIntervalMs:0,fetcher:async(url)=>new Response(JSON.stringify(url.includes("GetClosingPriceInfo")?{closingPriceInfo:{insCode:"0"}}:url.includes("BestLimits")?{bestLimits:[]}:url.includes("GetClosingPriceDailyList")?{closingPriceDaily:[]}:{clientType:{}}),{status:200})});
+ const zeroEcho=await sentinel.fetchEvidence("12345");
+ assert(zeroEcho.quote.identityStatus==="not_echoed"&&zeroEcho.quote.returnedInsCode===null,"zero InsCode is a missing identity echo, not a different instrument");
  let invalid=false;try{await client.fetchEvidence("12abc");}catch{invalid=true;}
  assert(invalid,"invalid instrument code must be rejected");
  assert(calls===4,"all four endpoint responses should be fetched once");
