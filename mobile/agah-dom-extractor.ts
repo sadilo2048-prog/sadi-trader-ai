@@ -37,9 +37,8 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
             seenRows.add(row);
             const cells = Array.from(row.querySelectorAll(cellSelector))
               .filter(visible)
-              .map((cell) => clean(cell.innerText || cell.textContent))
-              .filter(Boolean);
-            const rowText = cells.length ? cells.join(" | ") : clean(row.innerText || row.textContent);
+              .map((cell) => clean(cell.innerText || cell.textContent));
+            const rowText = cells.some(Boolean) ? cells.join(" | ") : clean(row.innerText || row.textContent);
             if (rowText) rows.push(rowText.slice(0, 1000));
             if (rows.length >= ${maxRows}) break;
           }
@@ -50,12 +49,30 @@ export function buildAgahExtractionScript(maxText: number, maxTables: number, ma
           tables.push(rows);
           if (tables.length >= ${maxTables}) break;
         }
+        // Read visible navigation targets only; never click controls or submit forms.
+        const linkSelector = [
+          "a[href]", "[role='link'][href]", "[data-href]", "[data-url]", "[routerlink]"
+        ].join(",");
+        const links = Array.from(document.querySelectorAll(linkSelector))
+          .filter(visible)
+          .map((element) => {
+            const raw = element.getAttribute("href") || element.getAttribute("data-href") ||
+              element.getAttribute("data-url") || element.getAttribute("routerlink") || "";
+            let href = "";
+            try { href = new URL(raw, location.href).toString(); } catch (_) {}
+            return { href, label: clean(element.innerText || element.getAttribute("aria-label") ||
+              element.getAttribute("title") || element.textContent).slice(0, 120) };
+          })
+          .filter((link) => link.href.startsWith("https://") && link.label)
+          .filter((link, index, all) => all.findIndex((item) => item.href === link.href) === index)
+          .slice(0, 400);
         const payload = {
           type: "SADI_AGAH_VISIBLE_PAGE",
           title: clean(document.title),
           url: location.href,
           text: clean(document.body ? document.body.innerText : "").slice(0, ${maxText}),
-          tables: tables
+          tables: tables,
+          links: links
         };
         window.ReactNativeWebView.postMessage(JSON.stringify(payload));
       } catch (error) {

@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { buildAgahExtractionScript } from "./agah-dom-extractor";
+import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
 import {
   buildAgahShortReport,
   serializeAgahRawData,
   upsertAgahSnapshot,
   type AgahPageSnapshot,
+  type AgahScanSummary,
+  EMPTY_AGAH_SCAN_SUMMARY,
 } from "./agah-data";
 
 type Props = {
@@ -25,6 +28,20 @@ const START_URL = "https://online.agah.com";
 const MAX_TEXT = 12000;
 const MAX_TABLES = 12;
 const MAX_ROWS = 30;
+const MAX_AUTO_PAGES = 25;
+
+function scanKey(rawUrl: string): string {
+  try { const url = new URL(rawUrl); url.hash = ""; return url.toString(); } catch { return rawUrl; }
+}
+
+function isSafeAgahReadLink(rawUrl: string): boolean {
+  if (!isAgahUrl(rawUrl)) return false;
+  try {
+    const url = new URL(rawUrl);
+    const blocked = /logout|signout|log-out|cancel|void|submit|execute|place-order|new-order|buy|sell|withdraw|transfer|payment|ثبت.?سفارش|خرید|فروش|ابطال|لغو/i;
+    return !blocked.test(url.pathname);
+  } catch { return false; }
+}
 
 function isAgahUrl(rawUrl: string): boolean {
   try {
@@ -43,8 +60,15 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState("برای ورود، اطلاعات حساب را فقط در صفحه رسمی آگاه وارد کن.");
   const [pages, setPages] = useState<AgahPageSnapshot[]>(initialPages);
+  const portfolioAnalysis = useMemo(() => analyzeAgahPortfolio(pages), [pages]);
+  const portfolioSummary = useMemo(() => buildAgahPortfolioSummary(portfolioAnalysis), [portfolioAnalysis]);
   const [copyStatus, setCopyStatus] = useState("");
+  const [scanSummary, setScanSummary] = useState<AgahScanSummary>(EMPTY_AGAH_SCAN_SUMMARY);
   const loadTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoScan = useRef(false);
+  const scanQueue = useRef<string[]>([]);
+  const visitedPages = useRef<Set<string>>(new Set());
+  const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearLoadTimeout = useCallback(() => {
     if (loadTimeout.current) {
@@ -69,7 +93,11 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
     setBusy(false);
   }, [clearLoadTimeout]);
 
-  useEffect(() => () => clearLoadTimeout(), [clearLoadTimeout]);
+  useEffect(() => () => {
+    clearLoadTimeout();
+    if (scanTimer.current) clearTimeout(scanTimer.current);
+    autoScan.current = false;
+  }, [clearLoadTimeout]);
 
   const readVisiblePage = useCallback(() => {
     setStatus("در حال خواندن متن و جدول‌های قابل مشاهده صفحه...");
@@ -77,11 +105,60 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
     webView.current?.injectJavaScript(script);
   }, []);
 
+  const visitNextPage = useCallback(() => {
+    if (!autoScan.current) return;
+    let nextUrl = "";
+    while (scanQueue.current.length && visitedPages.current.size < MAX_AUTO_PAGES) {
+      const candidate = scanQueue.current.shift() || "";
+      const key = scanKey(candidate);
+      if (isSafeAgahReadLink(candidate) && !visitedPages.current.has(key)) {
+        nextUrl = candidate;
+        visitedPages.current.add(key);
+        break;
+      }
+    }
+    if (!nextUrl) {
+      autoScan.current = false;
+      const limitReached = visitedPages.current.size >= MAX_AUTO_PAGES && scanQueue.current.length > 0;
+      setScanSummary((current) => ({ ...current, status: limitReached ? "limit_reached" : "completed", finishedAt: new Date().toISOString() }));
+      setStatus(limitReached
+        ? "سقف پیمایش " + MAX_AUTO_PAGES + " صفحه رسید؛ " + scanQueue.current.length + " لینک دیگر در صف باقی ماند. اسکن کامل حساب انجام نشده است."
+        : "پیمایش پیوندهای کشف‌شده پایان یافت: " + visitedPages.current.size + " صفحه تلاش شد. این نتیجه به معنی اسکن کامل حساب نیست.");
+      return;
+    }
+    setScanSummary((current) => ({ ...current, attemptedPages: visitedPages.current.size }));
+    setStatus("در حال پیمایش فقط‌خواندنی: " + visitedPages.current.size + " از حداکثر " + MAX_AUTO_PAGES + " صفحه...");
+    webView.current?.injectJavaScript("window.location.href = " + JSON.stringify(nextUrl) + "; true;");
+  }, []);
+
+  const startAutoScan = useCallback(() => {
+    if (!navigation?.url || !isAgahUrl(navigation.url)) {
+      setStatus("ابتدا وارد دامنه رسمی آگاه شو؛ سپس پیمایش خودکار را آغاز کن.");
+      return;
+    }
+    if (scanTimer.current) clearTimeout(scanTimer.current);
+    autoScan.current = true;
+    scanQueue.current = [];
+    visitedPages.current = new Set([scanKey(navigation.url)]);
+    setScanSummary({ ...EMPTY_AGAH_SCAN_SUMMARY, status: "running", attemptedPages: 1, maxPages: MAX_AUTO_PAGES, startedAt: new Date().toISOString() });
+    setStatus("پیمایش خودکار شروع شد. فقط مقصدهای ناوبری قابل مشاهده خوانده می‌شوند؛ هیچ دکمه‌ای کلیک و هیچ فرمی ارسال نمی‌شود.");
+    readVisiblePage();
+  }, [navigation?.url, readVisiblePage]);
+
+  const stopAutoScan = useCallback(() => {
+    autoScan.current = false;
+    if (scanTimer.current) clearTimeout(scanTimer.current);
+    setScanSummary((current) => ({ ...current, status: "stopped", finishedAt: new Date().toISOString() }));
+    setStatus("پیمایش به درخواست کاربر متوقف شد؛ صفحات ثبت‌شده حفظ شدند.");
+  }, []);
+
   const handleMessage = useCallback((event: WebViewMessageEvent) => {
     try {
       const payload = JSON.parse(event.nativeEvent.data) as Record<string, unknown>;
       if (payload.type === "SADI_AGAH_READ_ERROR") {
-        setStatus(`خواندن صفحه ناموفق بود: ${String(payload.error || "خطای نامشخص")}`);
+        setScanSummary((current) => ({ ...current, failedPages: current.failedPages + 1 }));
+        setStatus("خواندن صفحه ناموفق بود: " + String(payload.error || "خطای نامشخص"));
+        if (autoScan.current) { if (scanTimer.current) clearTimeout(scanTimer.current); scanTimer.current = setTimeout(visitNextPage, 700); }
         return;
       }
       if (payload.type !== "SADI_AGAH_VISIBLE_PAGE") return;
@@ -106,12 +183,34 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
       setPages(updatedPages);
       onPageRead(updatedPages);
       setCopyStatus("");
+      if (autoScan.current) setScanSummary((current) => ({ ...current, capturedPages: current.capturedPages + 1 }));
       const rowCount = tables.reduce((sum, table) => sum + table.length, 0);
-      setStatus(`صفحه ثبت شد: ${tables.length} جدول/شبکه و ${rowCount} ردیف شناسایی شد. برای پوشش بخش‌های دیگر حساب، به صفحه بعد برو و دوباره ثبت کن.`);
+      if (autoScan.current) {
+        const links = Array.isArray(payload.links) ? payload.links : [];
+        let queuedNow = 0;
+        let skippedNow = 0;
+        for (const item of links) {
+          if (!item || typeof item !== "object") continue;
+          const link = item as Record<string, unknown>;
+          const href = typeof link.href === "string" ? link.href : "";
+          const label = typeof link.label === "string" ? link.label : "";
+          const blockedLabel = /logout|signout|cancel|submit|execute|buy|sell|withdraw|transfer|payment|ثبت.?سفارش|خرید|فروش|ابطال|لغو/i;
+          const key = scanKey(href);
+          if (isSafeAgahReadLink(href) && !blockedLabel.test(label) && !visitedPages.current.has(key) && !scanQueue.current.some((queued) => scanKey(queued) === key)) {
+            scanQueue.current.push(href); queuedNow += 1;
+          } else { skippedNow += 1; }
+        }
+        setScanSummary((current) => ({ ...current, discoveredLinks: current.discoveredLinks + links.length, queuedLinks: current.queuedLinks + queuedNow, skippedLinks: current.skippedLinks + skippedNow }));
+        setStatus("صفحه " + visitedPages.current.size + " ثبت شد؛ " + links.length + " لینک دیده شد، " + queuedNow + " لینک امن به صف رفت؛ " + tables.length + " جدول و " + rowCount + " ردیف.");
+        if (scanTimer.current) clearTimeout(scanTimer.current);
+        scanTimer.current = setTimeout(visitNextPage, 900);
+      } else {
+        setStatus("صفحه ثبت شد: " + tables.length + " جدول/شبکه و " + rowCount + " ردیف شناسایی شد.");
+      }
     } catch {
       setStatus("پاسخ صفحه قابل پردازش نبود؛ صفحه‌های قبلی حفظ شده‌اند. دوباره تلاش کن.");
     }
-  }, [onPageRead, pages]);
+  }, [onPageRead, pages, visitNextPage]);
 
   const clearPages = () => {
     setPages([]);
@@ -123,7 +222,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const copyShortReport = async () => {
     if (!pages.length) return;
     try {
-      await Clipboard.setStringAsync(buildAgahShortReport(pages));
+      await Clipboard.setStringAsync(`${buildAgahShortReport(pages, scanSummary)}\n\n${portfolioSummary}`);
       setCopyStatus("گزارش کوتاه در کلیپ‌بورد کپی شد.");
     } catch {
       setCopyStatus("کپی گزارش کوتاه ناموفق بود.");
@@ -133,7 +232,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const copyRawData = async () => {
     if (!pages.length) return;
     try {
-      await Clipboard.setStringAsync(serializeAgahRawData(pages));
+      await Clipboard.setStringAsync(serializeAgahRawData(pages, scanSummary));
       setCopyStatus("داده خام صفحات ثبت‌شده در کلیپ‌بورد کپی شد.");
     } catch {
       setCopyStatus("کپی داده خام ناموفق بود.");
@@ -156,7 +255,7 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
         <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.goBack()} disabled={!navigation?.canGoBack}><Text style={styles.buttonText}>قبلی</Text></TouchableOpacity>
         <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.goForward()} disabled={!navigation?.canGoForward}><Text style={styles.buttonText}>بعدی</Text></TouchableOpacity>
         <TouchableOpacity style={styles.smallButton} onPress={() => webView.current?.reload()}><Text style={styles.buttonText}>بازخوانی</Text></TouchableOpacity>
-        <TouchableOpacity style={styles.readButton} onPress={readVisiblePage}><Text style={styles.readButtonText}>ثبت صفحه جاری</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.readButton} onPress={autoScan.current ? stopAutoScan : startAutoScan}><Text style={styles.readButtonText}>{autoScan.current ? "توقف پیمایش" : "شروع پیمایش خودکار"}</Text></TouchableOpacity>
       </View>
       <View style={[styles.browser, { height: Math.max(440, Math.floor(windowHeight * 0.82)) }]}>
         <WebView
@@ -174,16 +273,26 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
             if (event.nativeEvent.progress >= 0.85) finishLoading();
           }}
           onLoad={finishLoading}
-          onLoadEnd={finishLoading}
+          onLoadEnd={() => {
+            finishLoading();
+            if (autoScan.current) {
+              if (scanTimer.current) clearTimeout(scanTimer.current);
+              scanTimer.current = setTimeout(readVisiblePage, 1800);
+            }
+          }}
           onError={() => {
             finishLoading();
+            if (autoScan.current) setScanSummary((current) => ({ ...current, failedPages: current.failedPages + 1 }));
             setStatus("بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن.");
+            if (autoScan.current) { if (scanTimer.current) clearTimeout(scanTimer.current); scanTimer.current = setTimeout(visitNextPage, 900); }
           }}
           onHttpError={(event) => {
             finishLoading();
             if (event.nativeEvent.statusCode >= 400) setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
           }}
           onMessage={handleMessage}
+          nestedScrollEnabled
+          scrollEnabled
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
@@ -202,7 +311,9 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
           <Text style={styles.panelTitle}>واسط داده آگاه</Text>
           <Text style={styles.count}>{pages.length.toLocaleString("fa-IR")} صفحه ثبت‌شده</Text>
         </View>
-        <Text style={styles.hint}>این روش، پیمایش و ثبت دستی صفحات قابل مشاهده است؛ API خصوصی یا اسکن خودکار کل حساب نیست. هر صفحه را باز کن و «ثبت صفحه جاری» را بزن.</Text>
+        <Text style={styles.hint}>پس از ورود، پیمایش را آغاز کن. برنامه فقط مقصدهای ناوبری قابل مشاهده را بررسی می‌کند؛ هیچ کنترل یا فرمی را فعال نمی‌کند. مسیرهای معامله، لغو، انتقال وجه و خروج مسدودند.</Text>
+        <Text style={styles.status}>وضعیت پیمایش: {scanSummary.status} | تلاش: {scanSummary.attemptedPages} | ثبت موفق: {scanSummary.capturedPages} | خطا: {scanSummary.failedPages} | لینک پیدا‌شده: {scanSummary.discoveredLinks} | لینک صف: {scanSummary.queuedLinks}</Text>
+        {pages.length > 0 ? <View style={styles.portfolioSummaryBox}><Text style={styles.portfolioSummaryText}>{portfolioSummary}</Text></View> : null}
         {pages.length > 0 ? (
           <>
             <View style={styles.copyActions}>
@@ -267,6 +378,8 @@ const styles = StyleSheet.create({
   panelHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
   panelTitle: { color: "#f0d47a", fontSize: 16, fontWeight: "900", textAlign: "right" },
   count: { color: "#d4af37", fontSize: 11, fontWeight: "800" },
+  portfolioSummaryBox: { backgroundColor: "#101010", borderWidth: 1, borderColor: "#51452b", borderRadius: 10, padding: 11 },
+  portfolioSummaryText: { color: "#eee7d5", fontSize: 11, lineHeight: 21, textAlign: "right" },
   copyActions: { flexDirection: "row-reverse", gap: 8 },
   secondaryButton: { flex: 1, borderWidth: 1, borderColor: "#806b35", borderRadius: 9, padding: 10, alignItems: "center" },
   secondaryText: { color: "#e5c76c", fontSize: 11, fontWeight: "800" },
