@@ -1503,9 +1503,9 @@ export default function App() {
         type: "warning",
         status: "timeout",
         durationMs: Date.now() - startedAt,
-        error: "درخواست بیش از ۹۰ ثانیه باز مانده است؛ این هشدار درخواست را متوقف نمی‌کند.",
+        error: "درخواست بیش از ۱۸۰ ثانیه باز مانده است؛ موتور تلاش می‌کند پردازش را متوقف کند.",
       });
-    }, 90_000);
+    }, 180_000);
     try {
       const answer = await askOfflineAssistant(questionToAsk, evidence, () => {
         tokenCount += 1;
@@ -2434,18 +2434,16 @@ export default function App() {
                 <Text style={styles.radarStatusText}>{offlineModelStatus?.loaded ? "در حافظه" : offlineModelStatus?.downloaded ? "دانلود شده" : "نصب نشده"}</Text>
               </View>
               <Text style={styles.detail}>مدل Qwen3 1.7B · نسخه فشرده Q4_K_M · حجم حدود {OFFLINE_MODEL.sizeLabel}</Text>
-              <Text style={styles.warningText}>دانلود فقط با لمس دکمه شما آغاز می‌شود. پس از دانلود، برای پاسخ‌گویی آفلاین باید مدل در حافظه بارگذاری شود.</Text>
+              <Text style={styles.warningText}>پس از دانلود اولیه، مدل در شروع برنامه به‌صورت خودکار بارگذاری می‌شود. دانلود اولیه فقط با تأیید شما انجام می‌شود.</Text>
               {offlineModelBusy ? (
-                <Text style={styles.radarStatusText}>{offlineModelProgress > 0 ? `دانلود: ${offlineModelProgress}٪` : "در حال آماده‌سازی مدل..."}</Text>
+                <Text style={styles.radarStatusText}>{offlineModelProgress > 0 ? `دانلود: ${offlineModelProgress}٪` : "در حال بارگذاری خودکار مدل..."}</Text>
               ) : null}
               {offlineModelStatus?.loaded ? (
                 <TouchableOpacity accessibilityRole="button" onPress={handleUnloadOfflineModel} style={styles.secondaryButton} disabled={offlineModelBusy}>
                   <Text style={styles.secondaryButtonText}>آزادسازی حافظه مدل</Text>
                 </TouchableOpacity>
               ) : offlineModelStatus?.downloaded ? (
-                <TouchableOpacity accessibilityRole="button" onPress={handleLoadOfflineModel} style={[styles.button, offlineModelBusy && styles.buttonDisabled]} disabled={offlineModelBusy}>
-                  <Text style={styles.buttonText}>بارگذاری مدل روی گوشی</Text>
-                </TouchableOpacity>
+                <Text style={styles.radarStatusText}>مدل دانلود شده است؛ بارگذاری خودکار در حال آماده‌سازی یا نیازمند بررسی خطاست.</Text>
               ) : (
                 <TouchableOpacity accessibilityRole="button" onPress={handleDownloadOfflineModel} style={[styles.button, offlineModelBusy && styles.buttonDisabled]} disabled={offlineModelBusy}>
                   <Text style={styles.buttonText}>دانلود مدل آفلاین · {OFFLINE_MODEL.sizeLabel}</Text>
