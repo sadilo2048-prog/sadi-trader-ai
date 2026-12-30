@@ -1467,7 +1467,7 @@ export default function App() {
                 status: item.tsetmc.status,
                 quote: item.tsetmc.quote,
                 orderBook: item.tsetmc.orderBook,
-                history: item.tsetmc.history.candles.slice(-60),
+                history: item.tsetmc.history.candles.slice(-20),
                 clientType: item.tsetmc.clientType,
                 notes: item.tsetmc.notes,
               } : null,
@@ -1475,7 +1475,7 @@ export default function App() {
                 status: item.codalSearch.status,
                 total: item.codalSearch.total,
                 receivedAt: item.codalSearch.receivedAt,
-                latestLetters: item.codalSearch.letters.slice(0, 5),
+                latestLetters: item.codalSearch.letters.slice(0, 3),
               } : null,
               errors: item.errors,
             })),
@@ -1503,8 +1503,8 @@ export default function App() {
           periodEnd: item.latestCodalDetail.periodEnd,
           audited: item.latestCodalDetail.audited,
           unitNote: item.latestCodalDetail.unitNote,
-          tables: item.latestCodalDetail.tables.slice(0, 8).map((table) => ({ title: table.title, rows: table.rows.slice(0, 25) })),
-          text: item.latestCodalDetail.text?.slice(0, 12000) ?? null,
+          tables: item.latestCodalDetail.tables.slice(0, 4).map((table) => ({ title: table.title, rows: table.rows.slice(0, 12) })),
+          text: item.latestCodalDetail.text?.slice(0, 4000) ?? null,
         }] : []) ?? []),
         ...(codalLetterDetail ? [{
         symbol: codalSearchResult?.symbol ?? codalLetterDetail.letter.symbol,
@@ -2302,7 +2302,7 @@ export default function App() {
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>پایش یکپارچه TSETMC + کدال + واچ‌لیست</Text>
-              <Text style={styles.detail}>با یک اجرا، snapshot بازار دریافت می‌شود و برای نمادهای واچ‌لیست، شواهد جزئی TSETMC و اطلاعیه‌های کدال به‌صورت فقط‌خواندنی جمع‌آوری می‌شوند. درخواست‌ها روی گوشی اجرا می‌شوند؛ هیچ داده حساب آگاه به سرور ارسال نمی‌شود.</Text>
+              <Text style={styles.detail}>با یک اجرا، snapshot بازار، شواهد TSETMC و اطلاعیه‌های کدال برای واچ‌لیست جمع می‌شوند. صفحات قابل مشاهده آگاه که قبلاً ثبت کرده‌ای نیز در تحلیل نهایی کنار همین داده‌ها قرار می‌گیرند؛ همه پردازش‌ها روی گوشی و فقط‌خواندنی است.</Text>
               <TouchableOpacity accessibilityRole="button" onPress={() => { void handleIntegratedScan(); }} disabled={integratedScanBusy || watchlist.length === 0} style={[styles.button, (integratedScanBusy || watchlist.length === 0) && styles.buttonDisabled]}>
                 <Text style={styles.buttonText}>{integratedScanBusy ? "در حال گردآوری یکپارچه..." : "اجرای پایش یکپارچه واچ‌لیست"}</Text>
               </TouchableOpacity>
@@ -2316,6 +2316,11 @@ export default function App() {
                 </View>
               ))}
               {integratedScan ? <Text style={styles.warningText}>این گزارش پوشش کامل بازار یا تازگی قطعی داده را تضمین نمی‌کند؛ هیچ timestamp تأییدنشده به‌عنوان داده زنده استفاده نمی‌شود.</Text> : null}
+              {integratedScan ? (
+                <TouchableOpacity accessibilityRole="button" onPress={() => { void handleAskOfflineAssistant("تحلیل یکپارچه واچ‌لیست، شواهد TSETMC، اطلاعیه‌های کدال و صفحات قابل مشاهده آگاه را انجام بده. ابتدا کیفیت و تازگی داده‌ها، پوشش ناقص و تعارض‌ها را گزارش کن؛ سپس فقط اولویت بررسی و ریسک نمادهای پرتفوی را با شواهد توضیح بده. هیچ سیگنال قطعی یا سفارش خودکاری تولید نکن.", agahPageSnapshots); }} disabled={!offlineModelStatus?.loaded || assistantBusy} style={[styles.button, (!offlineModelStatus?.loaded || assistantBusy) && styles.buttonDisabled]}>
+                  <Text style={styles.buttonText}>{assistantBusy ? "در حال تحلیل یکپارچه..." : "تحلیل یکپارچه با دستیار آفلاین"}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             <View style={styles.card}>
