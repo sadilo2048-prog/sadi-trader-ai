@@ -26,6 +26,17 @@ assert(defaultItem.tradeAssessment.readiness.blockers.some((item) => item.includ
   "freshness blocker must be explicit");
 assert(defaultItem.tradeAssessment.readiness.blockers.some((item) => item.includes("پوشش")),
   "missing required evidence domains must be reported independently");
+assert(defaultItem.tradeAssessment.coverage.available === 1 && defaultItem.tradeAssessment.coverage.required === 5,
+  "trade evidence coverage must be separate from research-component coverage");
+
+const candidateOnlyRow = {
+  ...universe[0],
+  sourceTimestampCandidate: "2026-12-30T09:59:00Z",
+  sourceTimestampStatus: "candidate_unverified" as const,
+};
+const candidateOnly = buildOpportunityResearch([{ symbol: "فملی", row: candidateOnlyRow }], universe)[0];
+assert(candidateOnly.tradeAssessment.readiness.state === "blocked_by_freshness",
+  "an unverified source timestamp candidate must never unlock readiness");
 
 const staleHighPriority = buildOpportunityResearch([{
   symbol: "فملی", row: null,
@@ -41,6 +52,16 @@ assert(eligibleForReview.tradeAssessment.readiness.state === "eligible_for_revie
   "fresh verified evidence and complete coverage may permit expert review");
 assert(eligibleForReview.tradeAssessment.status === "blocked" && eligibleForReview.tradeAssessment.score === null,
   "eligible for review must not create a trade score or order permission");
+assert(eligibleForReview.tradeAssessment.coverage.available === 5,
+  "complete required evidence coverage must be exposed separately");
+
+const lastSession = buildOpportunityResearch([{
+  symbol: "فملی", row: null,
+  readinessEvidence: { ...completeEvidence, freshness: "last_session" },
+}], universe)[0];
+assert(lastSession.tradeAssessment.readiness.state === "eligible_for_review" &&
+  lastSession.tradeAssessment.readiness.blockers.some((item) => item.includes("آخرین جلسه")),
+  "last-session data may permit historical review only, never a live signal");
 
 const missingCoverage = buildOpportunityResearch([{
   symbol: "فملی", row: null,
@@ -72,6 +93,8 @@ assert(missing.tradeAssessment.readiness.state === "not_evaluable",
 const report = buildOpportunityResearchReport([defaultItem], "2026-12-30T08:34:30.000Z");
 assert(report.includes("آمادگی بررسی: blocked_by_freshness"),
   "report must expose readiness separately from relative research rank");
+assert(report.includes("پوشش شواهد الزامی: 1/5"),
+  "report must expose required evidence coverage independently");
 assert(report.includes("هیچ سفارش معاملاتی"),
   "report must preserve the no-orders safety statement");
 
