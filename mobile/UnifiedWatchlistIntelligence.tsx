@@ -250,7 +250,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
             ...(capturedAgahPages.length ? [{
               agahVisiblePageCollection: {
                 pageCount: capturedAgahPages.length,
-                coverage: "user_guided_visible_pages_only",
+                coverage: { mode: "user_guided_visible_pages_only", completeAccountScan: false },
                 completeAccountScan: false,
                 portfolioAnalysis: agahPortfolioAnalysis,
                 pageTitles: capturedAgahPages.slice(0, 12).map((page) => page.title),
@@ -273,6 +273,7 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
                 announcements: capturedInstrumentIntelligence.announcements.slice(0, noticeLimit),
                 messages: capturedInstrumentIntelligence.messages.slice(0, 5),
                 notes: capturedInstrumentIntelligence.notes,
+                tradeSignalsAllowed: false,
               },
             }] : []),
           ],
