@@ -2306,7 +2306,7 @@ export default function App() {
               <TouchableOpacity accessibilityRole="button" onPress={() => { void handleIntegratedScan(); }} disabled={integratedScanBusy || watchlist.length === 0} style={[styles.button, (integratedScanBusy || watchlist.length === 0) && styles.buttonDisabled]}>
                 <Text style={styles.buttonText}>{integratedScanBusy ? "در حال گردآوری یکپارچه..." : "اجرای پایش یکپارچه واچ‌لیست"}</Text>
               </TouchableOpacity>
-              {integratedScanBusy ? <View style={{ height: 7, borderRadius: 5, overflow: "hidden", backgroundColor: "#302d26" }}><View style={{ width: integratedScanProgress + "%", height: 7, backgroundColor: "#d4af37" }} /></View> : null}
+              {integratedScanBusy ? <View style={{ height: 7, borderRadius: 5, overflow: "hidden", backgroundColor: "#302d26" }}><View style={{ width: (integratedScanProgress + "%") as `${number}%`, height: 7, backgroundColor: "#d4af37" }} /></View> : null}
               <Text style={styles.radarStatusText}>{integratedScanBusy ? integratedScanProgress + "٪" : integratedScan ? "وضعیت: " + integratedScan.status : "آماده اجرا"}</Text>
               <Text style={styles.detail}>{integratedScanStatus}</Text>
               {integratedScan?.symbols.map((item) => (
