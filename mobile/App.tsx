@@ -1307,6 +1307,22 @@ export default function App() {
     setOfflineModelError("");
     try {
       await downloadOfflineModel(setOfflineModelProgress);
+      setOfflineModelProgress(0);
+      const startedAt = Date.now();
+      recordAiPerformanceEvent({ type: "model_load", status: "started" });
+      try {
+        await loadOfflineModel();
+        recordAiPerformanceEvent({
+          type: "model_load", status: "success", durationMs: Date.now() - startedAt,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "خطای نامشخص در بارگذاری مدل.";
+        recordAiPerformanceEvent({
+          type: "model_load", status: "error", durationMs: Date.now() - startedAt,
+          error: message.slice(0, 500),
+        });
+        setOfflineModelError("دانلود مدل کامل شد، اما بارگذاری خودکار ناموفق بود: " + message);
+      }
       await refreshOfflineModelStatus();
     } catch (error) {
       setOfflineModelError(error instanceof Error ? error.message : "دانلود مدل ناموفق بود.");
