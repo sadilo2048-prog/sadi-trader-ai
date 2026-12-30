@@ -41,7 +41,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.8.0";
+const APP_VERSION = "0.8.2";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -2679,6 +2679,8 @@ export default function App() {
             <UnifiedWatchlistIntelligence
               watchlist={watchlist}
               histories={monitorHistories}
+              agahPages={agahPageSnapshots}
+              instrumentIntelligence={instrumentIntelligence}
               onSnapshot={(nextSnapshot) => {
                 setMarketRows(nextSnapshot.rows);
                 setMarketSnapshotReceivedAt(new Date(nextSnapshot.receivedAt).toLocaleString("fa-IR"));
