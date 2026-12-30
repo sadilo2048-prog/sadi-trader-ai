@@ -12,6 +12,9 @@ import * as Clipboard from "expo-clipboard";
 import { fetchMarketSnapshot, type MarketSnapshot } from "./market-data-pipeline";
 import { fetchCodalWatchlist, fetchTsetmcMarketOverview, type CodalWatchlistEvidence, type MarketOverviewSnapshot } from "./market-intelligence-sources";
 import type { AssistantEvidence } from "./ai-assistant-prompt";
+import type { AgahPageSnapshot } from "./agah-data";
+import { analyzeAgahPortfolio, buildAgahPortfolioSummary } from "./agah-portfolio";
+import type { InstrumentIntelligence } from "./instrument-intelligence";
 import { buildOpportunityResearch } from "./opportunity-engine";
 import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
@@ -28,6 +31,8 @@ import {
   assessWatchlistSymbolQuality,
   buildUnifiedWatchlistEvidence,
   buildUnifiedWatchlistReport,
+  getUnifiedOutputProfile,
+  UNIFIED_AI_BATCH_SIZE,
 } from "./unified-watchlist";
 
 const SNAPSHOT_CACHE_KEY = "sadi.trader.ai.unified.snapshot.v1";
@@ -38,6 +43,8 @@ type Props = {
   watchlist: string[];
   histories: Record<string, SymbolObservation[]>;
   onSnapshot: (snapshot: MarketSnapshot) => void;
+  agahPages?: AgahPageSnapshot[];
+  instrumentIntelligence?: InstrumentIntelligence | null;
 };
 
 function withCachedSnapshot(cached: MarketSnapshot, networkError: string): MarketSnapshot {
@@ -53,10 +60,12 @@ function withCachedSnapshot(cached: MarketSnapshot, networkError: string): Marke
   };
 }
 
-export default function UnifiedWatchlistIntelligence({ watchlist, histories, onSnapshot }: Props) {
+export default function UnifiedWatchlistIntelligence({ watchlist, histories, onSnapshot, agahPages = [], instrumentIntelligence = null }: Props) {
   const watchlistRef = useRef(watchlist);
   const historiesRef = useRef(histories);
   const onSnapshotRef = useRef(onSnapshot);
+  const agahPagesRef = useRef(agahPages);
+  const instrumentIntelligenceRef = useRef(instrumentIntelligence);
   const runningRef = useRef(false);
   const pendingRunRef = useRef(false);
   const mountedRef = useRef(true);
@@ -77,6 +86,8 @@ export default function UnifiedWatchlistIntelligence({ watchlist, histories, onS
   watchlistRef.current = watchlist;
   historiesRef.current = histories;
   onSnapshotRef.current = onSnapshot;
+  agahPagesRef.current = agahPages;
+  instrumentIntelligenceRef.current = instrumentIntelligence;
 
   const runAnalysis = useCallback(async () => {
     const symbols = watchlistRef.current;
