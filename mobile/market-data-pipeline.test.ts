@@ -25,7 +25,7 @@ async function run() {
     fetcher: async (url, init) => {
       assert(url === TSETMC_MARKETWATCH_ENDPOINT, "must call the direct public TSETMC endpoint");
       const headers = (init?.headers ?? {}) as Record<string, string>;
-      assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.2", "request must identify the app consistently with the other TSETMC client");
+      assert(headers["User-Agent"] === "SADI-TRADER-AI/0.7.3", "request must identify the app consistently with the other TSETMC client");
       assert(headers.Referer === "https://www.tsetmc.com/", "request must include the official TSETMC referer");
       return response(JSON.stringify(payload));
     },
@@ -37,6 +37,7 @@ async function run() {
   assert(ready.timestampEvidence.candidateUnverified === 1, "source event time must remain an unverified candidate");
   assert(ready.timestampEvidence.verified === 0, "the pipeline must never claim verified freshness without independent proof");
   assert(ready.tradeSignalsAllowed === false, "raw public data must not enable trading signals");
+  assert(ready.deliveryStatus === "live" && ready.cacheAgeSeconds === 0, "successful response must be labelled live without claiming verified freshness");
 
   const ambiguous = await fetchMarketSnapshot({
     fetcher: async () => response(JSON.stringify([
@@ -77,6 +78,38 @@ async function run() {
     now: fixedNow,
   });
   assert(networkFailure.status === "unavailable" && networkFailure.httpStatus === null, "pre-response transport failures must remain distinguishable from HTTP failures");
+
+
+  let retryCalls = 0;
+  const recovered = await fetchMarketSnapshot({
+    fetcher: async () => { retryCalls += 1; return retryCalls === 1 ? response("temporary gateway error", 502) : response(JSON.stringify(payload)); },
+    now: fixedNow,
+  });
+  assert(retryCalls === 2 && recovered.deliveryStatus === "live" && recovered.httpStatus === 200, "a transient 502 should be retried once and recover on a successful response");
+
+  let cachedValue: string | null = null;
+  const cacheStore = {
+    getItem: async () => cachedValue,
+    setItem: async (_key: string, value: string) => { cachedValue = value; },
+  };
+  const initialLive = await fetchMarketSnapshot({ fetcher: async () => response(JSON.stringify(payload)), now: fixedNow, cacheStore });
+  assert(initialLive.deliveryStatus === "live" && cachedValue !== null, "successful snapshots should be saved locally");
+  let failedCalls = 0;
+  const restored = await fetchMarketSnapshot({
+    fetcher: async () => { failedCalls += 1; return response("gateway unavailable", 502); },
+    now: fixedNow,
+    cacheStore,
+  });
+  assert(failedCalls === 3, "transient 502 should use at most two bounded retries");
+  assert(restored.deliveryStatus === "cached" && restored.status === "partial", "last successful data must be explicitly labelled cached after repeated 502");
+  assert(restored.rows.length === initialLive.rows.length && restored.tradeSignalsAllowed === false, "cached data may be displayed but must never enable trading signals");
+  assert(restored.error?.includes("502") === true, "cached fallback must preserve the live source failure");
+
+  const rateLimited = await fetchMarketSnapshot({
+    fetcher: async () => response("rate limited", 429),
+    now: fixedNow,
+  });
+  assert(rateLimited.httpStatus === 429, "rate limiting must remain visible and must not be hidden by retry behavior");
 
   console.log("On-device market data pipeline tests passed");
 }
