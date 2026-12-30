@@ -50,6 +50,7 @@ function fixture(): TradeDecisionInput {
     },
     evidence: {
       instrumentId,
+      instrumentIsin: "ISIN-1001",
       identityVerified: true,
       verifiedQuoteSources: ["TSETMC", "TSE"],
       sessionOpenConfirmed: true,
