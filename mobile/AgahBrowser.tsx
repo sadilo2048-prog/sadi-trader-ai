@@ -83,6 +83,9 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
   const handleMessage = useCallback((event: WebViewMessageEvent) => {
     try {
       const payload = JSON.parse(event.nativeEvent.data) as Record<string, unknown>;
+      if (payload.type === "SADI_AGAH_READ_ERROR" || payload.type === "SADI_AGAH_VISIBLE_PAGE") {
+        if (scanTimer.current) clearTimeout(scanTimer.current);
+      }
       if (payload.type === "SADI_AGAH_READ_ERROR") {
         setStatus(`خواندن صفحه ناموفق بود: ${String(payload.error || "خطای نامشخص")}`);
         return;
@@ -102,7 +105,9 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
         tables,
       };
       if (!next.text && tables.length === 0) {
-        setStatus("متن یا جدول قابل مشاهده‌ای پیدا نشد. صفحه قبلی حفظ شد؛ پس از ورود، صفحه پرتفوی یا دیدبان را باز کن و دوباره بخوان.");
+        setScanSummary((current) => ({ ...current, failedPages: current.failedPages + (autoScan.current ? 1 : 0) }));
+        setStatus("متن یا جدول قابل مشاهده‌ای پیدا نشد. صفحه قبلی حفظ شد.");
+        if (autoScan.current) scanTimer.current = setTimeout(visitNextPage, 700);
         return;
       }
       const updatedPages = upsertAgahSnapshot(pages, next);
@@ -180,11 +185,19 @@ export default function AgahBrowser({ initialPages, onPageRead, onAnalyze, canAn
           onLoadEnd={finishLoading}
           onError={() => {
             finishLoading();
+            if (scanTimer.current) clearTimeout(scanTimer.current);
             setStatus("بارگذاری صفحه ناموفق بود؛ اتصال اینترنت یا دسترسی به سایت را بررسی کن.");
           }}
           onHttpError={(event) => {
             finishLoading();
-            if (event.nativeEvent.statusCode >= 400) setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
+            if (event.nativeEvent.statusCode >= 400) {
+              setStatus(`پاسخ سایت: HTTP ${event.nativeEvent.statusCode}`);
+              if (autoScan.current) {
+                if (scanTimer.current) clearTimeout(scanTimer.current);
+                setScanSummary((current) => ({ ...current, failedPages: current.failedPages + 1 }));
+                scanTimer.current = setTimeout(visitNextPage, 900);
+              }
+            }
           }}
           onMessage={handleMessage}
           javaScriptEnabled
@@ -267,6 +280,10 @@ const styles = StyleSheet.create({
   loading: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center", gap: 8 },
   loadingHint: { color: "#c9c2ad", fontSize: 10, textAlign: "center", lineHeight: 16, paddingHorizontal: 18 },
   status: { color: "#d4af37", fontSize: 11, textAlign: "right", lineHeight: 18 },
+  scanProgressHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  scanProgressPercent: { color: "#f0d47a", fontSize: 12, fontWeight: "900" },
+  scanProgressTrack: { height: 7, borderRadius: 5, overflow: "hidden", backgroundColor: "#302a1d" },
+  scanProgressFill: { height: 7, borderRadius: 5, backgroundColor: "#d4af37" },
   panel: { backgroundColor: "#151515", borderWidth: 1, borderColor: "#51452b", borderRadius: 14, padding: 13, gap: 10 },
   panelHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
   panelTitle: { color: "#f0d47a", fontSize: 16, fontWeight: "900", textAlign: "right" },
