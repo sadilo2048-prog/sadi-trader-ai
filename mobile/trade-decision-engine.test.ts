@@ -51,6 +51,7 @@ function fixture(): TradeDecisionInput {
     evidence: {
       instrumentId,
       identityVerified: true,
+      verifiedQuoteSources: ["TSETMC", "TSE"],
       sessionOpenConfirmed: true,
       candleInstrumentId: instrumentId,
       orderBookInstrumentId: instrumentId,
@@ -108,6 +109,10 @@ const conflictingQuotes = fixture();
 conflictingQuotes.analysis.quotes[1].price = conflictingQuotes.analysis.quotes[0].price * 1.03;
 assert(decideTrade(conflictingQuotes).action === "WAIT", "price disagreement must block a decision");
 
+
+const unverifiedQuote = fixture();
+unverifiedQuote.evidence.verifiedQuoteSources = ["TSETMC"];
+assert(decideTrade(unverifiedQuote).action === "WAIT", "source labels without adapter verification must not qualify as independent evidence");
 
 const unknownSource = fixture();
 unknownSource.analysis.quotes[1].source = "Unverified Mirror";
