@@ -3,6 +3,7 @@ import {
   buildUnifiedWatchlistEvidence,
   buildUnifiedWatchlistReport,
   getUnifiedOutputProfile,
+  chunkUnifiedWatchlistItems,
 } from "./unified-watchlist";
 import type { MarketSnapshot } from "./market-data-pipeline";
 import type { OpportunityResearchItem } from "./opportunity-engine";
@@ -67,6 +68,10 @@ assert.equal(getUnifiedOutputProfile(3), "full");
 assert.equal(getUnifiedOutputProfile(4), "compact");
 assert.equal(getUnifiedOutputProfile(10), "compact");
 assert.equal(getUnifiedOutputProfile(11), "aggregate");
+const partitioned = chunkUnifiedWatchlistItems(["a", "b", "c", "d", "e", "f", "g"]);
+assert.deepEqual(partitioned.map((batch) => batch.length), [3, 3, 1]);
+assert.deepEqual(partitioned.flat(), ["a", "b", "c", "d", "e", "f", "g"], "batching must retain every selected symbol exactly once");
+assert.deepEqual(chunkUnifiedWatchlistItems(["a", "b"], 1), [["a"], ["b"]]);
 assert.equal(threeEvidence.marketDataStatus, "partial");
 assert.equal(threeEvidence.sourceObservations[0].identityVerified, false);
 const fullFeatures = threeEvidence.marketFeatures?.[0] as {
