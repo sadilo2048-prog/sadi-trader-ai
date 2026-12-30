@@ -2419,7 +2419,12 @@ export default function App() {
                   </View>
                   <Text style={styles.watchlistMeta}>سطح اطمینان: {item.confidence === "limited" ? "محدود" : item.confidence === "low" ? "پایین" : "ناکافی"} · پوشش وزن شواهد: {item.evidenceCoveragePct}٪</Text>
                   {item.reasons.map((reason, index) => <Text key={index} style={styles.detail}>• {reason}</Text>)}
-                  <Text style={styles.warningText}>معامله: مسدود؛ timestamp معتبر، کندل‌های درون‌روزی و دفتر سفارش تأییدشده برای این ارزیابی کامل نیست.</Text>
+                  <Text style={styles.warningText}>آمادگی بررسی: {item.tradeAssessment.readiness.state}</Text>
+                  <Text style={styles.detail}>پوشش شواهد الزامی: {item.tradeAssessment.coverage.available}/{item.tradeAssessment.coverage.required} · مفقود: {item.tradeAssessment.coverage.missing} · قدیمی: {item.tradeAssessment.coverage.stale} · نامعتبر: {item.tradeAssessment.coverage.invalid} · متعارض: {item.tradeAssessment.coverage.conflicting}</Text>
+                  {[...item.tradeAssessment.readiness.blockers, ...item.tradeAssessment.missing].map((missing, index) => (
+                    <Text key={`readiness-${index}`} style={styles.detail}>• {missing}</Text>
+                  ))}
+                  <Text style={styles.warningText}>وضعیت سفارش: مسدود؛ این رتبه‌بندی هیچ مجوز ثبت یا تغییر سفارش ایجاد نمی‌کند.</Text>
                 </View>
               ))}
               <Text style={styles.warningText}>این رتبه‌بندی با داده همین snapshot تغییر می‌کند. تا وقتی تازگی منبع و هویت ابزار مستقل تأیید نشده، امتیاز نباید مبنای سفارش قرار گیرد.</Text>
