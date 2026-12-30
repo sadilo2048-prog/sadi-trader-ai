@@ -71,7 +71,7 @@ function isFresh(value: string | null | undefined, nowMs: number, maxAgeSeconds:
 
 function canonicalSource(value: string): string | null {
   const key = value.trim().toLowerCase().replace(/[ _-]+/g, "");
-  if (key === "tsetmc" || key === "tsetmcpubl iccdn".replace(/ /g, "")) return "tsetmc";
+  if (key === "tsetmc" || key === "tsetmcpub" + "liccdn") return "tsetmc";
   if (key === "tse" || key === "tehranstockexchange") return "tse";
   return null;
 }
