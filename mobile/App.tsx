@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import AgahBrowser from "./AgahBrowser";
 import PublicMarketSourcesBrowser from "./PublicMarketSourcesBrowser";
 import { prepareAgahPagesForAnalysis, type AgahPageSnapshot } from "./agah-data";
+import { appendOrderFlowSnapshot, parseAgahOrderFlowSnapshot, type OrderFlowSnapshot } from "./order-flow";
 import { analyzeAgahPortfolio } from "./agah-portfolio";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
@@ -41,7 +42,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.8.2";
+const APP_VERSION = "0.8.3";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -1143,7 +1144,45 @@ export default function App() {
   const [samplingSummary, setSamplingSummary] = useState("");
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [agahPageSnapshots, setAgahPageSnapshots] = useState<AgahPageSnapshot[]>([]);
+  const [orderFlowSnapshots, setOrderFlowSnapshots] = useState<OrderFlowSnapshot[]>([]);
+  const [orderFlowLoaded, setOrderFlowLoaded] = useState(false);
+  const [orderFlowStorageSafe, setOrderFlowStorageSafe] = useState(false);
+  const ORDER_FLOW_STORAGE_KEY = "sadi.trader.ai.order-flow.snapshots.v1";
   const [versionChecks, setVersionChecks] = useState<VersionCheckResult[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.getItem(ORDER_FLOW_STORAGE_KEY).then((raw) => {
+      if (!active) return;
+      if (raw) {
+        try {
+          const saved = JSON.parse(raw) as OrderFlowSnapshot[];
+          if (Array.isArray(saved)) {
+            setOrderFlowSnapshots((current) => {
+              let merged = [...saved];
+              for (const item of current) merged = appendOrderFlowSnapshot(merged, item);
+              return merged;
+            });
+          }
+        } catch {
+          // Invalid persisted order-flow history is ignored; do not overwrite it automatically.
+        }
+      }
+      setOrderFlowStorageSafe(true);
+    }).catch(() => {
+      if (active) setOrderFlowStorageSafe(false);
+    }).finally(() => {
+      if (active) setOrderFlowLoaded(true);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!orderFlowLoaded || !orderFlowStorageSafe) return;
+    void AsyncStorage.setItem(ORDER_FLOW_STORAGE_KEY, JSON.stringify(orderFlowSnapshots)).catch(() => undefined);
+  }, [orderFlowLoaded, orderFlowStorageSafe, orderFlowSnapshots]);
+  const handleAgahSnapshotCaptured = useCallback((page: AgahPageSnapshot) => {
+    const parsed = parseAgahOrderFlowSnapshot(page);
+    if (parsed) setOrderFlowSnapshots((current) => appendOrderFlowSnapshot(current, parsed));
+  }, []);
   const [versionReportStatus, setVersionReportStatus] = useState("");
   const [marketRows, setMarketRows] = useState<ReturnType<typeof normalizeMarketWatchRows>>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
@@ -2365,11 +2404,13 @@ export default function App() {
           <AgahBrowser
             initialPages={agahPageSnapshots}
             onPageRead={setAgahPageSnapshots}
+            onSnapshotCaptured={handleAgahSnapshotCaptured}
+            orderFlowSnapshots={orderFlowSnapshots}
             onAnalyze={(question, pages) => { void handleAskOfflineAssistant(question, pages); }}
             canAnalyze={Boolean(offlineModelStatus?.loaded) && !assistantBusy}
             analysisBusy={assistantBusy}
             analysisResult={assistantAnswer || offlineModelError}
-            onClear={() => { setAgahPageSnapshots([]); setAssistantAnswer(""); setOfflineModelError(""); }}
+            onClear={() => { setAgahPageSnapshots([]); setOrderFlowSnapshots([]); setAssistantAnswer(""); setOfflineModelError(""); }}
           />
         ) : activeTab === "radar" ? (
           <View style={styles.screen}>
@@ -2681,6 +2722,7 @@ export default function App() {
               histories={monitorHistories}
               agahPages={agahPageSnapshots}
               instrumentIntelligence={instrumentIntelligence}
+              orderFlowSnapshots={orderFlowSnapshots}
               onSnapshot={(nextSnapshot) => {
                 setMarketRows(nextSnapshot.rows);
                 setMarketSnapshotReceivedAt(new Date(nextSnapshot.receivedAt).toLocaleString("fa-IR"));
