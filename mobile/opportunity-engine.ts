@@ -2,11 +2,23 @@ import type { MarketWatchNormalizedRow } from "./marketwatch";
 import { normalizeTickerSymbol } from "./marketwatch";
 import type { SymbolObservation } from "./fmli-monitor";
 import { calculateSymbolChange } from "./symbol-detail";
+import { assessTradeReadiness, type EvidenceCoverage, type EvidenceFreshnessState, type ReadinessAssessment } from "./evidence-quality-gates";
+
+export type OpportunityReadinessEvidence = {
+  /** Must be produced by a validated source adapter; receive time is never sufficient. */
+  freshness: EvidenceFreshnessState;
+  coverage: EvidenceCoverage;
+  identityUnique: boolean;
+  conflictsResolved: boolean;
+  /** Named domains that remain unavailable, e.g. order book or intraday candles. */
+  missingEvidenceDomains?: string[];
+};
 
 export type ResearchInput = {
   symbol: string;
   row: MarketWatchNormalizedRow | null;
   history?: SymbolObservation[];
+  readinessEvidence?: OpportunityReadinessEvidence;
 };
 
 export type ResearchComponent = {
@@ -28,9 +40,11 @@ export type OpportunityResearchItem = {
   reasons: string[];
   limitations: string[];
   tradeAssessment: {
+    /** This engine never grants order permission or creates a trade score. */
     status: "blocked";
     score: null;
     missing: string[];
+    readiness: ReadinessAssessment;
   };
 };
 
@@ -42,6 +56,15 @@ const COMPONENTS: Array<{ key: ResearchComponent["key"]; label: string; weight: 
   { key: "range_risk", label: "ریسک دامنه روز", weight: 0.10 },
   { key: "data_coverage", label: "پوشش داده", weight: 0.05 },
 ];
+
+function notEvaluableReadiness(): ReadinessAssessment {
+  return assessTradeReadiness({
+    freshness: "unavailable",
+    coverage: { required: 5, available: 0, missing: 5, stale: 0, invalid: 0, conflicting: 0 },
+    identityUnique: false,
+    conflictsResolved: false,
+  });
+}
 
 function percentile(value: number, universe: number[]): number | null {
   const values = universe.filter((item) => Number.isFinite(item) && item >= 0).sort((a, b) => a - b);
@@ -100,7 +123,7 @@ export function buildOpportunityResearch(
         confidence: "insufficient", evidenceCoveragePct: 0, components: [],
         reasons: ["چند ردیف با نماد یکسان پیدا شد؛ برای جلوگیری از ترکیب ابزارها رتبه محاسبه نشد."],
         limitations: ["هویت ابزار مبهم است."],
-        tradeAssessment: { status: "blocked", score: null, missing: missingTradeEvidence },
+        tradeAssessment: { status: "blocked", score: null, missing: missingTradeEvidence, readiness: notEvaluableReadiness() },
       };
     }
     if (!row) {
@@ -109,11 +132,39 @@ export function buildOpportunityResearch(
         confidence: "insufficient", evidenceCoveragePct: 0, components: [],
         reasons: ["نماد در snapshot فعلی پیدا نشد."],
         limitations: ["هیچ داده قیمت یا فعالیت قابل استفاده‌ای برای این نماد وجود ندارد."],
-        tradeAssessment: { status: "blocked", score: null, missing: missingTradeEvidence },
+        tradeAssessment: {
+        status: "blocked",
+        score: null,
+        missing: [...(readinessEvidence.missingEvidenceDomains ?? []), ...readiness.blockers],
+        readiness,
+      },
       };
     }
 
     const currentPrice = row.last ?? row.close;
+    const defaultMissingEvidenceDomains = [
+      "کندل‌های درون‌روزی معتبر",
+      "دفتر سفارش اختصاصی و اعتبارسنجی‌شده",
+      "فاصله خرید و فروش قابل اتکا",
+      "جریان سفارش و داده حقیقی/حقوقی قابل اتکا",
+    ];
+    // The current MarketWatch adapter exposes only an unverified timestamp candidate.
+    // Therefore no row is promoted to fresh until a validated adapter supplies readinessEvidence.
+    const readinessEvidence: OpportunityReadinessEvidence = input.readinessEvidence ?? {
+      freshness: "unavailable",
+      coverage: {
+        required: 5,
+        available: validPositive(currentPrice) ? 1 : 0,
+        missing: validPositive(currentPrice) ? 4 : 5,
+        stale: 0,
+        invalid: 0,
+        conflicting: 0,
+      },
+      identityUnique: Boolean(row.instrumentCode),
+      conflictsResolved: true,
+      missingEvidenceDomains: defaultMissingEvidenceDomains,
+    };
+    const readiness = assessTradeReadiness(readinessEvidence);
     const change = calculateSymbolChange(row);
     const lastHistory = history.length >= 2 ? history[history.length - 1] : null;
     const previousHistory = history.length >= 2 ? history[history.length - 2] : null;
@@ -219,9 +270,16 @@ export function buildOpportunityResearchReport(items: OpportunityResearchItem[],
       lines.push(`  ${component.explanation}`);
     });
     item.reasons.forEach((reason) => lines.push(`دلیل رتبه: ${reason}`));
-    item.tradeAssessment.missing.forEach((missing) => lines.push(`مانع امتیاز معاملاتی: ${missing}`));
+    lines.push(`آمادگی بررسی: ${item.tradeAssessment.readiness.state}`);
+    item.tradeAssessment.readiness.blockers.forEach((blocker) => lines.push(`مانع آمادگی بررسی: ${blocker}`));
+    item.tradeAssessment.missing.forEach((missing) => lines.push(`شاهد معاملاتی مفقود: ${missing}`));
     item.limitations.forEach((note) => lines.push(`محدودیت: ${note}`));
-    lines.push("ارزیابی معامله: مسدود؛ شواهد کافی برای امتیاز معاملاتی تأیید نشده است.", "");
+    lines.push(
+      item.tradeAssessment.readiness.state === "eligible_for_review"
+        ? "ارزیابی معامله: فقط بررسی کارشناسی مجاز است؛ امتیاز معاملاتی یا مجوز سفارش صادر نشده است."
+        : "ارزیابی معامله: مسدود؛ شواهد کافی برای بررسی معتبر فراهم نیست.",
+      "",
+    );
   });
   lines.push("هیچ سفارش معاملاتی ثبت، ویرایش یا لغو نشده است.");
   return lines.join("\n");
