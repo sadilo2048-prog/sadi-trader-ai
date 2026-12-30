@@ -1315,25 +1315,6 @@ export default function App() {
     }
   };
 
-  const handleLoadOfflineModel = async () => {
-    if (offlineModelBusy) return;
-    const startedAt = Date.now();
-    recordAiPerformanceEvent({ type: "model_load", status: "started" });
-    setOfflineModelBusy(true);
-    setOfflineModelError("");
-    try {
-      await loadOfflineModel();
-      recordAiPerformanceEvent({ type: "model_load", status: "success", durationMs: Date.now() - startedAt });
-      await refreshOfflineModelStatus();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "بارگذاری مدل ناموفق بود.";
-      recordAiPerformanceEvent({ type: "model_load", status: "error", durationMs: Date.now() - startedAt, error: message.slice(0, 500) });
-      setOfflineModelError(message);
-    } finally {
-      setOfflineModelBusy(false);
-    }
-  };
-
   const handleUnloadOfflineModel = async () => {
     if (offlineModelBusy) return;
     setOfflineModelBusy(true);
