@@ -1,0 +1,31 @@
+name: Instrument intelligence tests
+
+on:
+  push:
+    branches:
+      - prototype/instrument-intelligence-2026-12-30
+  pull_request:
+    branches:
+      - prototype/data-freshness-cross-source-081-2026-12-30
+    paths:
+      - "mobile/instrument-intelligence.ts"
+      - "mobile/instrument-intelligence.test.ts"
+      - "mobile/tsetmc-client.ts"
+      - ".github/workflows/instrument-intelligence-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  instrument-intelligence:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run InsCode identity and aggregation tests
+        working-directory: mobile
+        run: npx --yes tsx instrument-intelligence.test.ts

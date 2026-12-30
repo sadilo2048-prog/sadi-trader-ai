@@ -19,6 +19,8 @@ import { OFFLINE_MODEL, askOfflineAssistant, downloadOfflineModel, getOfflineMod
 import type { AssistantEvidence } from "./ai-assistant-prompt";
 import { codalClient, type CodalLetterDetail, type CodalSearchResult } from "./codal-client";
 import { tsetmcClient, type TsetmcEvidence } from "./tsetmc-client";
+import InstrumentIntelligencePanel from "./InstrumentIntelligencePanel";
+import type { InstrumentIntelligence } from "./instrument-intelligence";
 import { BUILD_INFO } from "./build-info.generated";
 import { formatVersionReport, runVersionSelfChecks, type VersionCheckResult } from "./version-report";
 import { assessIranMarketSession } from "./market-session";
@@ -1191,6 +1193,7 @@ export default function App() {
   const [tsetmcEvidence, setTsetmcEvidence] = useState<TsetmcEvidence | null>(null);
   const [tsetmcBusy, setTsetmcBusy] = useState(false);
   const [tsetmcError, setTsetmcError] = useState("");
+  const [instrumentIntelligence, setInstrumentIntelligence] = useState<InstrumentIntelligence | null>(null);
   const [watchlistRefreshError, setWatchlistRefreshError] = useState("");
   const [marketSnapshotReceivedAt, setMarketSnapshotReceivedAt] = useState("");
   const [lagMonitoring, setLagMonitoring] = useState(false);
@@ -1406,6 +1409,13 @@ export default function App() {
           identityVerified: tsetmcEvidence.quote.identityStatus === "matched",
           status: tsetmcEvidence.status,
         }] : []),
+        ...(instrumentIntelligence ? [{
+          source: "TSETMC instrument profile + InsCode-scoped Codal",
+          receivedAt: instrumentIntelligence.receivedAt,
+          sourceTimestamp: instrumentIntelligence.quoteEvidence?.quote.sourceTimestampCandidate ?? null,
+          identityVerified: instrumentIntelligence.identityStatus === "matched",
+          status: instrumentIntelligence.status,
+        }] : []),
       ],
       marketRegime: { regime: "unknown", riskPosture: "defensive", allowNewCandidates: false },
       marketFeatures: [
@@ -1435,6 +1445,26 @@ export default function App() {
           adjustedHistoryVerified: tsetmcEvidence.history.adjustedHistoryVerified,
           notes: tsetmcEvidence.notes,
         }] : []),
+        ...(instrumentIntelligence ? [{
+          instrumentIntelligence: {
+            status: instrumentIntelligence.status,
+            insCode: instrumentIntelligence.insCode,
+            identityStatus: instrumentIntelligence.identityStatus,
+            identity: instrumentIntelligence.identity,
+            identityChecks: instrumentIntelligence.identityChecks,
+            sourceStatus: instrumentIntelligence.sourceStatus,
+            quoteEvidence: instrumentIntelligence.quoteEvidence ? {
+              quote: instrumentIntelligence.quoteEvidence.quote,
+              orderBook: instrumentIntelligence.quoteEvidence.orderBook,
+              history: instrumentIntelligence.quoteEvidence.history.candles.slice(-30),
+              clientType: instrumentIntelligence.quoteEvidence.clientType,
+            } : null,
+            announcements: instrumentIntelligence.announcements.slice(0, 20),
+            messages: instrumentIntelligence.messages.slice(0, 10),
+            notes: instrumentIntelligence.notes,
+            tradeSignalsAllowed: false,
+          },
+        }] : []),
       ],
       buyAnalyses: [],
       positionReviews: [],
@@ -1457,6 +1487,7 @@ export default function App() {
         ...(capturedAgahPages.length ? [`${capturedAgahPages.length} صفحه آگاه با اقدام کاربر ثبت شده‌اند؛ این پیمایش راهنمایی‌شده است و اسکن کامل حساب محسوب نمی‌شود. زمان منبع، هویت و کامل‌بودن داده‌ها مستقل تأیید نشده‌اند.`, ...(agahAnalysisPayload.truncated ? ["برای رعایت محدودیت حافظه مدل آفلاین، بخشی از متن/جدول‌ها در payload تحلیل کوتاه شده است."] : []), ...agahPortfolioAnalysis.warnings] : []),
         "قیمت و فعالیت واچ‌لیست از snapshot فعلی است؛ زمان منبع هر نماد هنوز مستقل تأیید نشده است.",
         ...(tsetmcEvidence ? tsetmcEvidence.notes : ["شواهد جزئی TSETMC هنوز از گوشی دریافت نشده‌اند."]),
+        ...(instrumentIntelligence ? instrumentIntelligence.notes : ["پرونده اختصاصی InsCode هنوز دریافت نشده است."]),
         "کندل‌های ۱، ۵ و ۱۵ دقیقه‌ای و تاریخچه تعدیل‌شده هنوز به این گفت‌وگو متصل نشده‌اند.",
         "رژیم شاخص بازار، دفتر سفارش معتبر و داده جریان نقدینگی هنوز کامل نیستند.",
         "اطلاعات کدال فقط در صورت اتصال مستقیم موفق گوشی به دامنه‌های کدال در دسترس است؛ نبود دسترسی به معنی نبود اطلاعیه نیست.",
@@ -2396,6 +2427,13 @@ export default function App() {
                 <Text style={styles.copyButtonText}>کپی گزارش کامل ارزیابی همه نمادها</Text>
               </TouchableOpacity>
             </View>
+
+            <InstrumentIntelligencePanel
+              symbol={selectedSymbol?.symbol ?? watchlist[0] ?? ""}
+              insCode={selectedSymbol?.instrumentCode ?? marketRows.find((row) => normalizeTickerSymbol(row.symbol) === normalizeTickerSymbol(selectedSymbol?.symbol ?? watchlist[0] ?? ""))?.instrumentCode ?? null}
+              expectedInstrumentId={selectedSymbol?.isin ?? marketRows.find((row) => normalizeTickerSymbol(row.symbol) === normalizeTickerSymbol(selectedSymbol?.symbol ?? watchlist[0] ?? ""))?.isin ?? null}
+              onEvidence={setInstrumentIntelligence}
+            />
 
             <View style={styles.card}>
               <View style={styles.cardHeader}>
