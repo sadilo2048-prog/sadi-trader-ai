@@ -19,6 +19,15 @@ export function getUnifiedOutputProfile(symbolCount: number): UnifiedOutputProfi
   return "aggregate";
 }
 
+export function chunkUnifiedWatchlistItems<T>(items: T[], batchSize = UNIFIED_AI_BATCH_SIZE): T[][] {
+  const safeBatchSize = Math.max(1, Math.trunc(batchSize) || 1);
+  const batches: T[][] = [];
+  for (let offset = 0; offset < items.length; offset += safeBatchSize) {
+    batches.push(items.slice(offset, offset + safeBatchSize));
+  }
+  return batches;
+}
+
 function uniqueStrings(values: string[]): string[] {
   const seen = new Set<string>();
   return values.filter((value) => {
