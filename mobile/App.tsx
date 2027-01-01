@@ -2550,6 +2550,18 @@ export default function App() {
               </Text>
             </View>
 
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>راه‌اندازی خودکار هنگام بازشدن برنامه</Text>
+              <Text style={styles.detail}>
+                داده بازار: {symbolsLoading ? "در حال دریافت snapshot..." : marketRows.length > 0 ? `${marketRows.length} ردیف دریافت شد` : symbolsLoadError || "داده هنوز در دسترس نیست"}
+              </Text>
+              <Text style={styles.detail}>
+                مدل آفلاین: {offlineModelStage === "checking" ? "در حال بررسی فایل" : offlineModelStage === "downloading" ? `در حال دانلود · ${offlineModelProgress}٪` : offlineModelStage === "loading" ? `در حال بارگذاری در حافظه · ${offlineModelProgress}٪` : offlineModelStage === "ready" ? "آماده پاسخ‌گویی" : offlineModelStage === "error" ? "نیازمند بررسی خطا" : offlineModelStatus?.loaded ? "آماده پاسخ‌گویی" : "در انتظار آماده‌سازی"}
+              </Text>
+              {offlineModelError ? <Text style={styles.error}>{offlineModelError}</Text> : null}
+              <Text style={styles.watchlistMeta}>دریافت اولیه مدل حدود ۱٫۲۸ گیگابایت است؛ پس از ذخیره روی گوشی، بارگذاری‌های بعدی بدون دانلود انجام می‌شود.</Text>
+            </View>
+
             <View style={styles.metricRow}>
               <View style={styles.metricCard}>
                 <Text style={styles.metricLabel}>منابع پاسخ‌گو</Text>
