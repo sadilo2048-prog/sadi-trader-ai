@@ -34,7 +34,7 @@ import {
   View,
 } from "react-native";
 
-const APP_VERSION = "0.7.2";
+const APP_VERSION = "0.7.4";
 
 type SymbolAttentionRowProps = {
   item: ReturnType<typeof rankMarketAttention>[number];
@@ -1152,6 +1152,7 @@ export default function App() {
   const [offlineModelStatus, setOfflineModelStatus] = useState<OfflineModelStatus | null>(null);
   const [offlineModelBusy, setOfflineModelBusy] = useState(false);
   const [offlineModelProgress, setOfflineModelProgress] = useState(0);
+  const [offlineModelStage, setOfflineModelStage] = useState<"idle" | "checking" | "downloading" | "loading" | "ready" | "error">("idle");
   const [offlineModelError, setOfflineModelError] = useState("");
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantAnswer, setAssistantAnswer] = useState("");
@@ -1180,7 +1181,46 @@ export default function App() {
   const pendingTabRef = useRef<{ from: AppTab; to: AppTab; at: number } | null>(null);
   const pendingPageRef = useRef<{ from: AppTab; to: AppTab; at: number; eventIndex: number | null; layoutAt: number | null } | null>(null);
   const activeTabRef = useRef<AppTab>(activeTab);
+  const autoStartupStartedRef = useRef(false);
+  const marketSnapshotPromiseRef = useRef<ReturnType<typeof fetchMarketSnapshot> | null>(null);
   activeTabRef.current = activeTab;
+
+  const requestMarketSnapshot = useCallback(() => {
+    if (marketSnapshotPromiseRef.current) return marketSnapshotPromiseRef.current;
+    const request = fetchMarketSnapshot();
+    marketSnapshotPromiseRef.current = request;
+    request.then(
+      () => { if (marketSnapshotPromiseRef.current === request) marketSnapshotPromiseRef.current = null; },
+      () => { if (marketSnapshotPromiseRef.current === request) marketSnapshotPromiseRef.current = null; },
+    );
+    return request;
+  }, []);
+
+  // Automatic startup bootstrap: warm market data and prepare the offline model on every app launch.
+  // Warm the market cache as soon as the app opens, not only after entering the Symbols tab.
+  useEffect(() => {
+    let mounted = true;
+    setSymbolsLoading(true);
+    setSymbolsLoadError("");
+    requestMarketSnapshot().then((snapshot) => {
+      if (!mounted) return;
+      const rows = snapshot.rows;
+      setMarketRows(rows);
+      if (rows.some((row) => row.symbol)) {
+        setMarketSnapshotReceivedAt(new Date(snapshot.receivedAt).toLocaleString("fa-IR"));
+      }
+      if (snapshot.status !== "ready" || !rows.some((row) => row.symbol)) {
+        setSymbolsLoadError(
+          `کیفیت snapshot بازار: ${snapshot.status} · HTTP: ${snapshot.httpStatus ?? "نامشخص"} · ${snapshot.error ?? snapshot.qualityNotes[3]}`,
+        );
+      }
+    }).catch((error) => {
+      if (mounted) setSymbolsLoadError(error instanceof Error ? error.message : "دریافت خودکار داده بازار ناموفق بود.");
+    }).finally(() => {
+      if (mounted) setSymbolsLoading(false);
+    });
+    return () => { mounted = false; };
+  }, [requestMarketSnapshot]);
 
   const recordAiPerformanceEvent = useCallback((event: Omit<AiPerformanceEvent, "id" | "at">) => {
     const entry: AiPerformanceEvent = {
@@ -1247,10 +1287,12 @@ export default function App() {
   const handleDownloadOfflineModel = async () => {
     if (offlineModelBusy) return;
     setOfflineModelBusy(true);
+    setOfflineModelStage("downloading");
     setOfflineModelProgress(0);
     setOfflineModelError("");
     try {
       await downloadOfflineModel(setOfflineModelProgress);
+      setOfflineModelStage("ready");
       await refreshOfflineModelStatus();
     } catch (error) {
       setOfflineModelError(error instanceof Error ? error.message : "دانلود مدل ناموفق بود.");
@@ -1264,9 +1306,13 @@ export default function App() {
     const startedAt = Date.now();
     recordAiPerformanceEvent({ type: "model_load", status: "started" });
     setOfflineModelBusy(true);
+    setOfflineModelStage("loading");
+    setOfflineModelProgress(0);
     setOfflineModelError("");
     try {
-      await loadOfflineModel();
+      await loadOfflineModel((progress) => setOfflineModelProgress(Math.max(0, Math.min(100, Math.round(progress)))));
+      setOfflineModelStage("ready");
+      setOfflineModelProgress(100);
       recordAiPerformanceEvent({ type: "model_load", status: "success", durationMs: Date.now() - startedAt });
       await refreshOfflineModelStatus();
     } catch (error) {
@@ -1278,11 +1324,80 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (autoStartupStartedRef.current) return;
+    autoStartupStartedRef.current = true;
+    let mounted = true;
+
+    const prepareModelAtStartup = async () => {
+      const startedAt = Date.now();
+      setOfflineModelBusy(true);
+      setOfflineModelStage("checking");
+      setOfflineModelProgress(0);
+      setOfflineModelError("");
+      try {
+        const initialStatus = await getOfflineModelStatus();
+        if (mounted) setOfflineModelStatus(initialStatus);
+
+        if (!initialStatus.downloaded) {
+          if (mounted) setOfflineModelStage("downloading");
+          await downloadOfflineModel((progress) => {
+            if (mounted) setOfflineModelProgress(Math.max(0, Math.min(100, Math.round(progress))));
+          });
+        }
+
+        if (mounted) {
+          setOfflineModelStage("loading");
+          setOfflineModelProgress(0);
+        }
+        recordAiPerformanceEvent({ type: "model_load", status: "started" });
+        await loadOfflineModel((progress) => {
+          if (mounted) setOfflineModelProgress(Math.max(0, Math.min(100, Math.round(progress))));
+        });
+        recordAiPerformanceEvent({
+          type: "model_load",
+          status: "success",
+          durationMs: Date.now() - startedAt,
+        });
+
+        const readyStatus = await getOfflineModelStatus();
+        if (mounted) {
+          setOfflineModelStatus(readyStatus);
+          setOfflineModelStage("ready");
+          setOfflineModelProgress(100);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "آماده‌سازی خودکار مدل آفلاین ناموفق بود.";
+        recordAiPerformanceEvent({
+          type: "model_load",
+          status: "error",
+          durationMs: Date.now() - startedAt,
+          error: message.slice(0, 500),
+        });
+        if (mounted) {
+          setOfflineModelStage("error");
+          setOfflineModelError(message);
+          try {
+            setOfflineModelStatus(await getOfflineModelStatus());
+          } catch {
+            // Keep the original startup error visible.
+          }
+        }
+      } finally {
+        if (mounted) setOfflineModelBusy(false);
+      }
+    };
+
+    void prepareModelAtStartup();
+    return () => { mounted = false; };
+  }, [recordAiPerformanceEvent]);
+
   const handleUnloadOfflineModel = async () => {
     if (offlineModelBusy) return;
     setOfflineModelBusy(true);
     try {
       await unloadOfflineModel();
+      setOfflineModelStage("idle");
       await refreshOfflineModelStatus();
     } catch (error) {
       setOfflineModelError(error instanceof Error ? error.message : "آزادسازی حافظه مدل ناموفق بود.");
@@ -1664,7 +1779,7 @@ export default function App() {
     let cancelled = false;
     setSymbolsLoading(true);
     setSymbolsLoadError("");
-    fetchMarketSnapshot().then((snapshot) => {
+    requestMarketSnapshot().then((snapshot) => {
       if (cancelled) return;
       const rows = snapshot.rows;
       setMarketRows(rows);
@@ -1680,7 +1795,7 @@ export default function App() {
       if (!cancelled) setSymbolsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [activeTab, marketRows.length, symbolsReloadKey]);
+  }, [activeTab, marketRows.length, symbolsReloadKey, requestMarketSnapshot]);
 
   useEffect(() => {
     let mounted = true;
@@ -2211,9 +2326,9 @@ export default function App() {
                 <Text style={styles.radarStatusText}>{offlineModelStatus?.loaded ? "در حافظه" : offlineModelStatus?.downloaded ? "دانلود شده" : "نصب نشده"}</Text>
               </View>
               <Text style={styles.detail}>مدل Qwen3 1.7B · نسخه فشرده Q4_K_M · حجم حدود {OFFLINE_MODEL.sizeLabel}</Text>
-              <Text style={styles.warningText}>دانلود فقط با لمس دکمه شما آغاز می‌شود. پس از دانلود، برای پاسخ‌گویی آفلاین باید مدل در حافظه بارگذاری شود.</Text>
+              <Text style={styles.warningText}>در شروع برنامه، مدل به‌صورت خودکار بررسی می‌شود؛ اگر روی گوشی نباشد دانلود و سپس در حافظه بارگذاری خواهد شد. دریافت اولیه حدود ۱٫۲۸ گیگابایت اینترنت و فضای ذخیره‌سازی مصرف می‌کند.</Text>
               {offlineModelBusy ? (
-                <Text style={styles.radarStatusText}>{offlineModelProgress > 0 ? `دانلود: ${offlineModelProgress}٪` : "در حال آماده‌سازی مدل..."}</Text>
+                <Text style={styles.radarStatusText}>{offlineModelStage === "downloading" ? `دانلود خودکار: ${offlineModelProgress}٪` : offlineModelStage === "loading" ? `بارگذاری در حافظه: ${offlineModelProgress}٪` : offlineModelStage === "checking" ? "بررسی فایل مدل..." : "در حال آماده‌سازی مدل..."}</Text>
               ) : null}
               {offlineModelStatus?.loaded ? (
                 <TouchableOpacity accessibilityRole="button" onPress={handleUnloadOfflineModel} style={styles.secondaryButton} disabled={offlineModelBusy}>
@@ -2433,6 +2548,18 @@ export default function App() {
               <Text style={styles.dashboardHeroHint}>
                 تازگی قیمت نمادها همچنان نامشخص است؛ اتصال موفق به‌تنهایی به معنی داده زنده نیست.
               </Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>راه‌اندازی خودکار هنگام بازشدن برنامه</Text>
+              <Text style={styles.detail}>
+                داده بازار: {symbolsLoading ? "در حال دریافت snapshot..." : marketRows.length > 0 ? `${marketRows.length} ردیف دریافت شد` : symbolsLoadError || "داده هنوز در دسترس نیست"}
+              </Text>
+              <Text style={styles.detail}>
+                مدل آفلاین: {offlineModelStage === "checking" ? "در حال بررسی فایل" : offlineModelStage === "downloading" ? `در حال دانلود · ${offlineModelProgress}٪` : offlineModelStage === "loading" ? `در حال بارگذاری در حافظه · ${offlineModelProgress}٪` : offlineModelStage === "ready" ? "آماده پاسخ‌گویی" : offlineModelStage === "error" ? "نیازمند بررسی خطا" : offlineModelStatus?.loaded ? "آماده پاسخ‌گویی" : "در انتظار آماده‌سازی"}
+              </Text>
+              {offlineModelError ? <Text style={styles.error}>{offlineModelError}</Text> : null}
+              <Text style={styles.watchlistMeta}>دریافت اولیه مدل حدود ۱٫۲۸ گیگابایت است؛ پس از ذخیره روی گوشی، بارگذاری‌های بعدی بدون دانلود انجام می‌شود.</Text>
             </View>
 
             <View style={styles.metricRow}>

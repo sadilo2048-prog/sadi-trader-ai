@@ -43,7 +43,7 @@ export async function getOfflineModelStatus(): Promise<OfflineModelStatus> {
   };
 }
 
-/** Downloads the 1.28 GB model only after an explicit user action. */
+/** Downloads the pinned 1.28 GB model when startup finds it missing, or on explicit retry. */
 export async function downloadOfflineModel(
   onProgress?: (progress: number) => void,
 ): Promise<string> {
@@ -58,6 +58,15 @@ export async function downloadOfflineModel(
       return uri;
     }
     if (existing.exists) await FileSystem.deleteAsync(uri, { idempotent: true });
+
+    // Avoid starting a very large automatic download when the app storage is nearly full.
+    const freeBytes = await FileSystem.getFreeDiskStorageAsync().catch(() => null);
+    const requiredFreeBytes = OFFLINE_MODEL.minimumBytes + 256 * 1024 * 1024;
+    if (freeBytes !== null && freeBytes < requiredFreeBytes) {
+      throw new Error(
+        `فضای خالی کافی نیست؛ برای دریافت مدل حدود ${(requiredFreeBytes / 1_000_000_000).toFixed(2)} گیگابایت فضای آزاد لازم است.`,
+      );
+    }
 
     const task = FileSystem.createDownloadResumable(
       OFFLINE_MODEL.url,
@@ -97,7 +106,7 @@ export async function downloadOfflineModel(
   }
 }
 
-/** Loads the model into RAM on demand; no model is loaded at app startup. */
+/** Loads the already-downloaded model into RAM; app startup invokes this automatically. */
 export async function loadOfflineModel(
   onProgress?: (progress: number) => void,
 ): Promise<void> {
