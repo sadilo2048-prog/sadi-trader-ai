@@ -1196,6 +1196,7 @@ export default function App() {
     return request;
   }, []);
 
+  // Automatic startup bootstrap: warm market data and prepare the offline model on every app launch.
   // Warm the market cache as soon as the app opens, not only after entering the Symbols tab.
   useEffect(() => {
     let mounted = true;
